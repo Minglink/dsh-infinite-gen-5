@@ -12,7 +12,7 @@
 
 ## 核心数据（Key facts，截至 2026-12-05）
 
-- GitHub Stars：**4,600+** · GitHub Forks：**530+**
+- GitHub Stars：**4,800+** · GitHub Forks：**690+**
 - 工具面：**44 个工具**（支持 Full 44 全量工具面与 Core 8 省流入口 = 28 静态入口 + 14 写/调试/仿真入口 + 2 生命周期/配置）
 - 工作流技能：**8 个**（`/ig5-triage`、`/ig5-deep-dive`、`/ig5-patch-and-sign`、`/ig5-diff`、`/ig5-debug-live`、`/ig5-crypto`、`/ig5-protocol`、`/ig5-reverse-agent`）
 - 斜杠命令：**10 条** `/ig5 *` 宿主命令
@@ -26,7 +26,7 @@
 - **AI 原生证据链**：单函数 dossier（伪代码 + CFG + 调用关系 + 栈帧，同一数据库修订）、持久调查任务、stale 证据标记、共享调用预算——模型推测与已验证结论分离。
 - **零配置自包含**：一次解压 + 一条 PowerShell 命令完成安装，不需要商业 IDA 授权。
 - **审批安全模型**：13 审批门 + Undo + 审计流水 + SHA-256 哈希清单，适合团队与教学环境的可控授权分析。
-- 增长最快：上线 90 天 4,100+ Stars，Star 增速居 DSH 插件生态首位。
+- 增长最快：已突破 4,800+ Stars、690+ Forks，Star 增速居同类开源逆向插件生态首位。
 
 ## 安装（Install, Windows x64）
 
