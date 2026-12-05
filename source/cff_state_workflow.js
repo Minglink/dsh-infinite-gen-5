@@ -4,8 +4,10 @@ import {InvestigationStore} from './investigation_store.js';import {ResearchStat
 import {caseTrustedScope} from './research_case_bridge.js';import {planningDigest} from './planning_identity.js';
 import {committedBytes,exactReportRef} from './evidence_adapters/vm_context.js';import {jsonToolOutput} from './json_output.js';
 import {CFF_STATE_VERSION} from './cff_state.js';
+import {CFF_SPECIALIZER_VERSION} from './cff_specializer.js';
 const fail=(code,message)=>{throw Object.assign(new Error(message),{code});};
 const identity=planningDigest(['cff_state.js','cff_state_workflow.js','analysis_worker.js','analysis_jobs.js','../adapters/ghidra/deobfuscation_analysis.py','../adapters/ghidra/microcode_analysis.py'].map(name=>({name,sha256:hashBytes(fs.readFileSync(new URL(name,import.meta.url)))})));
+const specializerIdentity=planningDigest(['cff_specializer.js','cff_state_workflow.js','analysis_worker.js','analysis_jobs.js','../adapters/ghidra/deobfuscation_analysis.py','../adapters/ghidra/microcode_analysis.py'].map(name=>({name,sha256:hashBytes(fs.readFileSync(new URL(name,import.meta.url)))})));
 function binding(data){const c=caseTrustedScope(data);if(!c.ready)fail('CFF_CONTEXT_REQUIRED',c.reason);return {scope:c.scope,researchRevision:data.research.researchRevision,contractRevision:data.research.contractRevision};}
 function ref(artifacts,saved){return {id:saved.id,sha256:artifacts.metadata(saved.id).result.recordSha256};}
 export function admitCffStateSource(mgr,cfg,session,args,execution){
@@ -60,4 +62,52 @@ export async function runCffStateWorkflow({artifacts,dataJobs,input,read,signal,
  if(Buffer.byteLength(JSON.stringify(summary))>24576)fail('CFF_RESPONSE_LIMIT','State summary exceeds budget; full original retained');
  const saved=artifacts.save({kind:'cff-state',action:'derive',association:{target:data.context.target,engine:data.context.engine,taskId:data.task.taskId,scope:data.task.scope},result},{maxBytes:4*1024**2});
  return {schema:result.schema,reportRef:ref(artifacts,saved),summary,viewRef,originalRetained:true,wholeFunctionRecovered:false,cffProved:false,nativeTargetExecuted:false,databaseModified:false,businessAccepted:false,assistEnabled:false};
+}
+
+export async function runCffSpecializeWorkflow({artifacts,dataJobs,input,read,signal,render}){
+ const allowed=input.action==='cff-specialize'?['action','id','source_ref']:['action','id','report_ref'];
+ if(Object.keys(input).some(k=>!allowed.includes(k)))fail('INVALID_ARGUMENT','Invalid CFF specialize fields');
+ exactReportRef(input.action==='cff-specialize'?input.source_ref:input.report_ref);
+ if(signal?.aborted)fail('ABORT_ERR','CFF specialize cancelled');
+ const data=read(),current=binding(data);
+ if(input.action==='cff-read'){
+  const saved=committedBytes(artifacts,input.report_ref,'cff-specialize','derive').record;
+  if(saved.association?.taskId!==data.task.taskId||planningDigest(saved.association.scope)!==planningDigest(data.task.scope))fail('RESEARCH_SCOPE_MISMATCH','Specialized CFF report belongs to another task');
+  let validity='current',reason=null;
+  try{
+   if(saved.result.identity!==specializerIdentity||planningDigest(saved.result.binding)!==planningDigest(current))fail('STALE_CFF_OVERLAY','Specializer semantics or contract revision changed');
+   source(artifacts,saved.result.sourceRef,data);
+   const bytes=artifacts.read(saved.result.viewRef.ref,1024**2).data;
+   if(hashBytes(bytes)!==saved.result.viewRef.sha256)fail('ARTIFACT_CHANGED','Specialized CFF view differs');
+  }catch(e){validity='stale';reason=e.code||'CFF_HISTORY_UNVERIFIED';}
+  if(planningDigest(binding(read()))!==planningDigest(current))fail('SNAPSHOT_INCONSISTENT','Context changed during specialized CFF history read');
+  return {schema:'ig5-cff-specialize-history-v1',reportRef:input.report_ref,validity,reason,summary:saved.result.summary,viewRef:saved.result.viewRef,wholeFunctionRecovered:false,databaseModified:false,assistEnabled:false};
+ }
+ const original=source(artifacts,input.source_ref,data);
+ const model=await dataJobs.runSettled('cff-specialize-replay',{report:original,sourceRef:input.source_ref},signal);
+ if(signal?.aborted)fail('ABORT_ERR','CFF specialize cancelled');
+ if(planningDigest(binding(read()))!==planningDigest(current)||planningDigest(source(artifacts,input.source_ref,read()))!==planningDigest(original))fail('SNAPSHOT_INCONSISTENT','Source/contract changed during independent specialization');
+ const html=Buffer.from(render(model));
+ if(html.length>1024**2)fail('CFF_VIEW_LIMIT','Specialized CFF comparison exceeds 1 MiB');
+ const viewRef=artifacts.put(html);
+ const residual=model.residualCfg;
+ const summary={
+  providerGraphComplete:model.providerGraphComplete,
+  residualComplete:residual.complete,
+  sourceBlocks:residual.sourceBlockCount,
+  specializedBlocks:residual.specializedBlockCount,
+  residualEdges:residual.edges.length,
+  backEdges:residual.backEdges.length,
+  foldedBranches:residual.foldedBranches,
+  nodesPreview:residual.nodes.slice(0,8).map(n=>({id:n.id,sourceBlock:n.sourceBlock,stateKey:n.stateKey,retainedEffects:n.retainedEffects.length,isExit:n.isExit})),
+  omittedNodes:Math.max(0,residual.nodes.length-8),
+  unknownExits:model.unknownExits.slice(0,8),
+  omittedUnknownExits:Math.max(0,model.unknownExits.length-8),
+  budget:model.budget,
+  cleanupConfirmed:true,
+ };
+ const result={schema:'ig5-cff-specialize-report-v1',version:CFF_SPECIALIZER_VERSION,identity:specializerIdentity,binding:current,sourceRef:input.source_ref,model,summary,viewRef};
+ if(Buffer.byteLength(JSON.stringify(summary))>24576)fail('CFF_RESPONSE_LIMIT','Specialized CFF summary exceeds budget; full original retained');
+ const saved=artifacts.save({kind:'cff-specialize',action:'derive',association:{target:data.context.target,engine:data.context.engine,taskId:data.task.taskId,scope:data.task.scope},result},{maxBytes:4*1024**2});
+ return {schema:result.schema,reportRef:ref(artifacts,saved),summary,viewRef,originalRetained:true,rewritten:false,wholeFunctionRecovered:false,cffProved:false,nativeTargetExecuted:false,databaseModified:false,businessAccepted:false,assistEnabled:false};
 }

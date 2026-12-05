@@ -1,6 +1,6 @@
-# 已知限制与不得做的声明(2026-10-25)
+# 已知限制与不得做的声明(2026-11-26)
 
-给交付方、评审与使用者。每条都有对应的实测或设计边界,详细依据见 `CAPABILITIES.md` 与 `archive/history/AGENTS_FULL_20261024.md`。
+给交付方、评审与使用者。每条都有对应的实测或设计边界,详细依据见 `CAPABILITIES.md`、`RELEASE_1.4.0.md`、`XDEC_INTEGRATION_CONTRACT.md` 与 `archive/history/AGENTS_FULL_20261024.md`。
 
 ## 不能宣称的
 1. **不能宣称通用去混淆/去虚拟化/去壳。** 已验证的是自产样本与有界局部恒等式;`wholeBinaryVerified` 始终为 false。
@@ -18,14 +18,14 @@
 - 原生后端依赖 Windows;macOS/Linux/手机宿主未验证。
 - 若目标被审批门拦截,调用会被拒绝,不是故障。
 
-## 测试状态（2026-10-25 实测）
-- `npm run ci`：JS 语法 487 个、模块分层/审查台账、单样本脚本登记，加默认门禁 **119/119 通过**；含 extended 的 `npm run test:all`（即 `node tools/ci/run-gate.mjs --tier all`）为 **135/135 通过，失败 0、超时 0、缺失 0**（2026-10-25，P1/P3/P4/P5/P6/P7 完成后实测；其中 DEX/AXML 与独立实现的对照测试依赖随包 JDK，缺失时会明确跳过而不是静默通过）。
-- `scripts/` 下约 122 个纯 Node 测试实测：115 个通过，7 个未通过，均**未纳入门禁**：
-  - `test_emulation_permissions`、`test_host_reliability`、`test_host`、`test_worker`：本机检测到商业版 IDA 安装但其 DLL 无法加载（`ImportError: DLL load failed while importing _ida_auto`），属环境问题。
-  - `test_debug_host_queue`：**测试自身已过期**——它用正则从 `index.js` 切出 `WorkerManager` 类源码，而该类已拆到 `source/worker_manager.js`。需要重写注入方式，目前该测试覆盖的行为没有有效的自动回归。
-  - `test_progress`：需要命令行参数，不是自动测试。`test_new_tools`：90 秒超时，原因未查。
-- 另有约 58 个原生/运行态测试（Ghidra、x64dbg、VM guest、macOS、安装包）未在本轮运行。
-- Python：243 个文件仅做语法检查（`IG5_PYTHON` 指向随包 Python 时通过），没有进入门禁的单元测试；P1/P4/P5/P7 的 Python 单测由各自的 `scripts/test_*.mjs` 显式驱动（extended 门禁内）。
+## 测试状态（2026-11-26 实测）
+- `npm run ci`：JS 语法 552/552、Python 语法 253/253（`IG5_PYTHON` 指向随包 `runtimes/ghidra/python/python.exe`）、模块分层（6 层 195 模块 0 违规）与敏感台账（39/39 有效，其中代理复审 39、真人直签 0）、单样本脚本登记、工具面预算（Core 8 `1,906/4,000` tokens，Full 44 `18,394/19,000` tokens），加默认门禁 **`core` 140/140 通过**；含 extended 的 `npm run test:all`（`--tier all`）为 **158/158 通过，失败 0、超时 0、缺失 0**（其中 DEX/AXML 独立对照测试依赖随包 JDK）。
+- `scripts/test_debug_host_queue.mjs` 已于 2026-11-26 修复为直接导入 `source/worker_manager.js` 并正式纳入 `core` 门禁（`debug-host-queue`，6/6 场景通过）。
+- 未纳入门禁的独立脚本仍需按环境边界看待：
+  - `test_emulation_permissions`、`test_host_reliability`、`test_host`、`test_worker`：若本机检测到商业版 IDA 安装但其 DLL 无法加载（`ImportError: DLL load failed while importing _ida_auto`），属商业环境问题。
+  - `test_progress`：需要命令行参数，不是自动测试。`test_new_tools`：历史记录 90 秒超时，原因未查。
+  - 另有约 58 个原生/运行态及外部 BYO 测试（Ghidra/x64dbg/VM guest/macOS/安装包/外部 `xdec-byo` 实机 L3）未纳入默认门禁。
+- **版本与签核提示**：`package.json` 保持 `1.4.0` 以维持既有发行基线与 `ledger.json` 校验一致，11-21/22 合入的轨道 A/B 里程碑（M0–M5）已在树内通过 CI 门禁，待下一版本切版；P2/P3/P7/P8/P9/M3/M4 契约变更及 39 文件台账仍待真人最终签核。
 
 ## APK 前端(`ig5_package`)限制
 - 只做静态分析,不执行样本,不联网。**不验证 APK 签名**:v1/v2/v3 只用于识别证书(指纹、主体、有效期),`signatures.verified` 恒为 false;"是否被改过"要靠 apksigner 等工具。

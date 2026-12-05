@@ -254,7 +254,7 @@ test('structure draft serializes target and C declaration without executing a wr
 test('structure editor inserts an editable draft through native selection APIs without submit/fetch', () => {
   const calls = [], span = { revision: 4, start: 7, end: 7 };
   const h = harness(ui.StructEditor, { target: 'sample.exe', inputActions: { captureInsertion: () => span, insertText: (...args) => { calls.push(['insert', ...args]); return true; }, persistDraft: () => calls.push(['persist']), submit: () => { throw new Error('must not submit'); } } });
-  h.render(); button(h.tree, '生成审批草稿').props.onClick(); h.render();
+  h.render(); button(h.tree, '生成调用草稿').props.onClick(); h.render();
   const draft = nodes(h.tree, n => n.type === 'textarea' && n.props['aria-label'] === '待发送工具调用草稿')[0];
   draft.props.onChange({ target: { value: draft.props.value + '\n请先核查类型名。' } }); h.render();
   button(h.tree, '插入会话草稿（待发送）').props.onClick(); h.render();
@@ -262,11 +262,11 @@ test('structure editor inserts an editable draft through native selection APIs w
 });
 
 test('structure editor retains draft when composer is unavailable or refuses stale insertion', () => {
-  const h = harness(ui.StructEditor, { target: 'sample.exe' }); h.render(); button(h.tree, '生成审批草稿').props.onClick(); h.render(); button(h.tree, '插入会话草稿（待发送）').props.onClick(); h.render();
+  const h = harness(ui.StructEditor, { target: 'sample.exe' }); h.render(); button(h.tree, '生成调用草稿').props.onClick(); h.render(); button(h.tree, '插入会话草稿（待发送）').props.onClick(); h.render();
   assert.match(text(h.tree), /复制下方草稿/);
   assert.ok(nodes(h.tree, n => n.type === 'textarea' && n.props['aria-label'] === '待发送工具调用草稿')[0].props.value.includes('ig5_struct'));
   const locked = harness(ui.StructEditor, { target: 'sample.exe', inputActions: { captureInsertion: () => ({}), insertText: () => false, persistDraft: () => assert.fail('must not persist rejected insertion') } });
-  locked.render(); button(locked.tree, '生成审批草稿').props.onClick(); locked.render(); button(locked.tree, '插入会话草稿（待发送）').props.onClick(); locked.render(); assert.match(text(locked.tree), /暂不可用/);
+  locked.render(); button(locked.tree, '生成调用草稿').props.onClick(); locked.render(); button(locked.tree, '插入会话草稿（待发送）').props.onClick(); locked.render(); assert.match(text(locked.tree), /暂不可用/);
 });
 
 test('CFG nodes retain double-click and keyboard actions instead of being captured by canvas pan', () => {
@@ -1221,4 +1221,43 @@ test('function view keeps long code intact and labels only a mapped ELF address'
     assert(markup(pre).includes('&lt;script&gt;literal&lt;/script&gt;'));
     h.unmount();
   }
+});
+
+test('v1.5.0 lossless C syntax tokenizer highlights keywords/types/literals/comments and escapes HTML safely', () => {
+  const sample = '#include <stdint.h>\nuint64_t __fastcall decrypt_buf(BYTE *buf, int len) {\n  // <script>comment</script>\n  if (len == 0x10) return 0;\n  const char *tag = "<img onerror=1>";\n  return sub_401000(buf);\n}\n';
+  const tokens = ui.tokenizeC(sample);
+  assert.equal(tokens.map(t => t.text).join(''), sample, 'tokenizer must be 100% byte-for-byte lossless');
+  assert.ok(tokens.some(t => t.kind === 'pre' && t.text.includes('#include')));
+  assert.ok(tokens.some(t => t.kind === 'type' && t.text === 'uint64_t'));
+  assert.ok(tokens.some(t => t.kind === 'kw' && t.text === 'return'));
+  assert.ok(tokens.some(t => t.kind === 'num' && t.text === '0x10'));
+  assert.ok(tokens.some(t => t.kind === 'str' && t.text.includes('<img')));
+  assert.ok(tokens.some(t => t.kind === 'cmt' && t.text.includes('<script>')));
+  assert.ok(tokens.some(t => t.kind === 'fn' && t.text === 'sub_401000'));
+  const tree = { type: 'pre', props: {}, children: ui.renderHighlightedCode(sample) };
+  assert.equal(text(tree), sample);
+  assert.ok(markup(tree).includes('&lt;script&gt;comment&lt;/script&gt;'));
+  assert.ok(!markup(tree).includes('<script>'));
+});
+
+test('v1.5.0 QuickActionBar stays idle on mount and dispatches POST /ig5-action on explicit 1-click open', async () => {
+  const actions = [];
+  request = async (url, init) => {
+    actions.push({ url, method: init?.method, body: JSON.parse(init.body) });
+    return { ok: true, status: 200, json: async () => ({ ok: true, tool: 'ig5_open', result: { n_funcs: 42 } }) };
+  };
+  let refreshed = 0;
+  const h = harness(ui.QuickActionBar, { currentSession: null, defaultEngine: 'ghidra', onRefresh: () => { refreshed += 1; } });
+  h.render();
+  assert.equal(actions.length, 0, 'QuickActionBar must never fire requests on mount');
+  edit(h, '一键载入样本路径', 'C:\\samples\\target.exe');
+  button(h.tree, '⚡ 一键载入分析').props.onClick();
+  await settle(); h.render();
+  assert.equal(actions.length, 1);
+  assert.equal(actions[0].url, '/ig5-action');
+  assert.equal(actions[0].method, 'POST');
+  assert.deepEqual(actions[0].body, { tool: 'ig5_open', args: { path: 'C:\\samples\\target.exe', engine: 'ghidra' } });
+  assert.equal(refreshed, 1);
+  assert.match(text(h.tree), /函数数: 42/);
+  h.unmount();
 });

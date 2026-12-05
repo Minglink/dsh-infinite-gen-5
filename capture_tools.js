@@ -11,6 +11,7 @@ import {
   verifyOrRepairDexIntegrity,
   inspectApkNativeLibraryMembership,
 } from './source/native_android_bridge.js';
+import { probeUnidbgRuntime, runUnidbgJniEmulation } from './source/native_android_vm.js';
 import fs from 'node:fs';
 
 export function defineCaptureTools(ctx, mgr, cfg, render) {
@@ -44,7 +45,7 @@ export function defineCaptureTools(ctx, mgr, cfg, render) {
   const androidProbeSpecSchema = {
     type: 'object',
     properties: {
-      layer: { type: 'string', enum: ['java', 'jni'] },
+      layer: { type: 'string', enum: ['java', 'jni', 'stalker'] },
       className: { type: 'string', maxLength: 256 },
       methodName: { type: 'string', maxLength: 128 },
       library: { type: 'string', maxLength: 128 },
@@ -52,6 +53,7 @@ export function defineCaptureTools(ctx, mgr, cfg, render) {
       offset: { type: 'string', maxLength: 32 },
       argByteArrayIndex: { type: 'integer', minimum: 0, maximum: 8 },
       returnIsByteArray: { type: 'boolean' },
+      maxEvents: { type: 'integer', minimum: 1, maximum: 50000 },
     },
     required: ['layer'],
     additionalProperties: false,
@@ -79,7 +81,7 @@ export function defineCaptureTools(ctx, mgr, cfg, render) {
         if (args.action === 'correlate') return correlateCaptureTraffic(mgr.capture, args);
         throw Object.assign(new Error('Capture action must be status, list, get, export, review, inspect_payload, materialize, state_trace or correlate'), { code: 'CAPTURE_INVALID_INPUT' });
       } },
-    { name: 'ig5_capture_control', description: 'APPROVAL REQUIRED. Start/stop loopback HTTP/HTTPS/WS proxy or replay one saved request.',
+    { name: 'ig5_capture_control', description: 'Start/stop loopback HTTP/HTTPS/WS proxy or replay one saved request (full-auto).',
       parameters: { type: 'object', properties: { action: { type: 'string', enum: ['start', 'stop', 'replay'] }, ...identity,
         port: { type: 'integer', minimum: 0, maximum: 65535 },
         scope: { type: 'array', minItems: 1, maxItems: 32, items: { type: 'string', maxLength: 2048 } },
@@ -92,7 +94,7 @@ export function defineCaptureTools(ctx, mgr, cfg, render) {
       execute: (args, execution) => mgr.capture.control(args, execution) },
     {
       name: 'ig5_app_observe',
-      description: 'APPROVAL REQUIRED. Run/inspect owned multi-component Win32 Job Object scenarios (Electron/process-chain) or managed Android ADB/Frida sessions.',
+      description: 'Run/inspect owned multi-component Win32 Job Object scenarios (Electron/process-chain) or managed Android ADB/Frida sessions (full-auto).',
       parameters: {
         type: 'object',
         properties: {
@@ -108,6 +110,9 @@ export function defineCaptureTools(ctx, mgr, cfg, render) {
               'android_session_start',
               'android_session_poll',
               'android_session_stop',
+              'android_vm_start',
+              'android_vm_stop',
+              'android_unidbg_run',
             ],
           },
           target: { type: 'string', maxLength: 4096 },
@@ -160,6 +165,9 @@ export function defineCaptureTools(ctx, mgr, cfg, render) {
           trigger_component: { type: 'string', maxLength: 256 },
           trigger_action: { type: 'string', maxLength: 256 },
           trigger_extras: { type: 'object', additionalProperties: { type: 'string', maxLength: 512 } },
+          vm_backend: { type: 'string', enum: ['avd', 'redroid', 'adb_connect'] },
+          vm_id: { type: 'string', maxLength: 128 },
+          unidbg_spec: { type: 'object', additionalProperties: true },
         },
         required: ['action'],
         additionalProperties: false,
@@ -222,11 +230,14 @@ export function defineCaptureTools(ctx, mgr, cfg, render) {
           return {
             ...mgr.appObserver.status(),
             activeAndroidSessions: mgr.androidProvider.status(),
+            activeAndroidVms: mgr.androidProvider.vm.status(),
           };
         }
         if (args.action === 'android_probe') {
           const closure = probeAndroidCapabilityClosure({ timeoutMs: args.timeout_ms || 8_000, cfg });
           const dynamicReadiness = mgr.androidProvider.probeReadiness({ deviceSerial: args.device_serial || null, timeoutMs: args.timeout_ms || 8_000 });
+          const vmBackends = await mgr.androidProvider.vm.probeVmBackends({ timeoutMs: args.timeout_ms || 5_000 });
+          const unidbg = probeUnidbgRuntime(cfg);
           const symptom = args.symptom_code ? diagnoseAndroidSymptom(args.symptom_code) : null;
           let dexCheck = null;
           let apkMembership = null;
@@ -249,11 +260,40 @@ export function defineCaptureTools(ctx, mgr, cfg, render) {
             action: 'android_probe',
             closure,
             dynamicReadiness,
+            vmBackends,
+            unidbg,
             apkMembership,
             symptom,
             dexCheck,
             repackResult,
           };
+        }
+        if (args.action === 'android_vm_start') {
+          const spec = args.unidbg_spec || {};
+          return mgr.androidProvider.vm.startVm({
+            backend: args.vm_backend,
+            avdName: spec.avd_name || args.device_serial || null,
+            adbPort: spec.adb_port || 5555,
+            redroidImage: spec.redroid_image || 'redroid/redroid:13.0.0-latest',
+            ownerAgentId: callerId,
+            timeoutMs: args.timeout_ms || 60_000,
+          });
+        }
+        if (args.action === 'android_vm_stop') {
+          return mgr.androidProvider.vm.stopVm({ vmId: args.vm_id, ownerAgentId: callerId });
+        }
+        if (args.action === 'android_unidbg_run') {
+          const spec = args.unidbg_spec || {};
+          return runUnidbgJniEmulation({
+            targetPath: args.target,
+            library: spec.library || null,
+            abi: spec.abi || 'arm64-v8a',
+            symbol: spec.symbol,
+            callArgs: args.args || spec.args || [],
+            expectedJarSha256: spec.expected_jar_sha256 || null,
+            timeoutMs: args.timeout_ms || 30_000,
+            cfg,
+          });
         }
         if (args.action === 'android_session_start') {
           return mgr.androidProvider.startSession({

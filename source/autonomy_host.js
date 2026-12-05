@@ -312,7 +312,14 @@ export function installAutonomyHost(ctx, { cfg, getManager }) {
       const reason = event.data?.reason;
       const abortedKind = reason?.kind === 'aborted' ? (reason.reason?.kind || 'user') : null;
       if (abortedKind && ['user', 'parent'].includes(abortedKind) && agent && mgr?.coordination) {
-        try { mgr.coordination.acceptCancel(agent, `turn-aborted-${abortedKind}`); } catch { /* ignore */ }
+        try {
+          const coordOpts = { allowLocalFallback: agent.session === undefined };
+          const status = mgr.coordination.controlStatus(agent, coordOpts);
+          const rootTask = resolveRootStore(mgr)?.latestForSession?.(status.rootId || agent.id);
+          if (status.hasHistory || (status.cleanupReservations && status.cleanupReservations.length > 0) || rootTask) {
+            mgr.coordination.acceptCancel(agent, `turn-aborted-${abortedKind}`, coordOpts);
+          }
+        } catch { /* ignore */ }
       }
       return;
     }

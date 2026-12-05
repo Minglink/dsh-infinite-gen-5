@@ -1,0 +1,8 @@
+# OpenAI Codex CLI configuration snippet for Infinite Gen 5 (IG5)
+# Append to ~/.codex/config.toml (or run: powershell -ExecutionPolicy Bypass -File scripts/install_multihost.ps1 -Targets codex)
+
+[mcp_servers.ig5_workbench]
+command = "node"
+args = ["C:/path/to/dsh-infinite-gen-5/mcp_server.js"]
+# Default "auto" enables full-auto static + headless x64dbg dynamic debugging without approval prompts
+env = { IG5_TOOLSET = "full", IG5_APPROVAL_POLICY = "auto" }

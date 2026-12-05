@@ -436,7 +436,19 @@ class Analyzer:
         local = analyze_local(self, _key, _width, _constant, _known)
         truncated_evidence |= local['localEvidenceTruncated']
         indirect = any(op.get('mnemonic') == 'BRANCHIND' for identity in self.reachable for op in self.blocks[identity].get('instructions', []))
-        partial = bool(self.graph.get('partial') or self.graph.get('truncated') or self.exhausted or indirect)
+        graph_incomplete = bool(self.graph.get('partial') or self.graph.get('truncated') or self.exhausted)
+        partial = bool(graph_incomplete or indirect)
+        # Preserve proven local-subgraph evidence when BRANCHIND is the sole reason
+        # for partiality (VMP/SP/OLLVM dispatchers) while keeping top-level strictness.
+        partial_subgraph_evidence = None
+        if partial and indirect and not graph_incomplete:
+            partial_subgraph_evidence = {
+                'scope': 'partial-subgraph-before-unresolved-indirect',
+                'constants': list(constants),
+                'simplifications': list(simplifications),
+                'branchDecisions': list(decisions),
+                'dispatcherRoutes': list(routes),
+            }
         # Provisional values/edges from an unfinished fixpoint are never published
         # as proofs. Existing native partial graphs still expose the reason only.
         if partial:
@@ -447,6 +459,7 @@ class Analyzer:
                 'unreachableBlocks': sorted(set(self.blocks) - self.reachable) if not partial else [],
                 'dispatcherRoutes': routes, 'unresolved': unresolved, 'partial': partial, 'evidenceTruncated': truncated_evidence,
                 'controlFlowIncomplete': indirect,
+                **({'partialSubgraphEvidence': partial_subgraph_evidence} if partial_subgraph_evidence is not None else {}),
                 **local,
                 'budget': {'steps': self.steps, 'maxSteps': self.maximum, 'exhausted': self.exhausted, 'maxEvidence': self.evidence_limit},
                 'rewritten': False, 'idb_modified': False, 'executed': False,

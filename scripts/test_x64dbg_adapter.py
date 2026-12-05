@@ -246,8 +246,8 @@ class AdapterTests(unittest.TestCase):
         finally: timer.join()
 
     def test_events_are_bounded_and_exceptions_are_structured(self):
-        for _ in range(300): self.adapter.record_event(SimpleNamespace(event_type="EVENT_RESUME_DEBUG", event_data={}))
-        self.assertEqual(len(self.adapter.events), 256)
+        for _ in range(4200): self.adapter.record_event(SimpleNamespace(event_type="EVENT_RESUME_DEBUG", event_data={}))
+        self.assertEqual(len(self.adapter.events), 4096)
         self.assertTrue(self.dbg("event", after=0)["truncated"])
         self.adapter.record_event(SimpleNamespace(event_type="EVENT_EXCEPTION", event_data={"ExceptionCode": 0xc0000005, "ExceptionAddress": 0, "ExceptionInformation": [8, 0]}))
         data = self.adapter.events[-1]["data"]

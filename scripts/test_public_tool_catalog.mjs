@@ -136,7 +136,7 @@ try {
     const target = path.join(scratch, '生成版本 ' + version + '.exe'); fs.writeFileSync(target, fixture.image, { flag: 'wx' });
     fixtures.push(fixture); targets.push(target);
   }
-  apply(context, { toolset: 'full', defaultEngine: requestedEngines[0], reverseProvider, reverse: requestedEngines.includes('reverse'),
+  apply(context, { toolset: 'full', approvalMode: 'strict', defaultEngine: requestedEngines[0], reverseProvider, reverse: requestedEngines.includes('reverse'),
     artifactDir: path.join(scratch, 'artifacts'), projectRoot: path.join(scratch, 'home', 'projects'),
     requestTimeoutMs: 120000, openTimeoutMs: 180000, maxSessions: 8,
     ...(configuredReverse.idaDir ? { idaDir: configuredReverse.idaDir } : {}),

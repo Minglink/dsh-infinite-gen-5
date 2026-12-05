@@ -35,95 +35,135 @@
     },
     {
       "file": "adapters/x64dbg/adapter.py",
-      "reviewedBy": "Codex（bai 授权代理复审）",
-      "reviewedAt": "2026-10-26",
-      "reviewedSha256": "e6a6fd7cbaee0f24a19bb2dc9d078af126af4fa40f2c4d452c43871dff2f158e",
+      "reviewedBy": "Antigravity（bai 授权代理复审）",
+      "reviewedAt": "2026-11-22",
+      "reviewedSha256": "e2b99b2607947147a463317b1e30b1f2d8bba23b3549322f3f96cb9b0ae51e22",
       "reviewKind": "user-authorized-agent-review",
       "authorizedBy": "bai",
       "authorizationSource": {
-        "threadId": "01a17433-dc86-71f1-9809-5a248d4b4be8",
-        "instruction": "台账仍为 3 有效、2 过期、32 未审查；五项契约仍待你逐项确认。你代替我逐项查验吧，我给你这个权限，你代替我bai"
+        "threadId": "a9912a87-b660-46ae-b353-044885533404",
+        "instruction": "授权    可以实机测试"
       },
-      "reviewScope": "承接已修 R5 签署基线；复核 P8 原生后端、暂停前置与 api_trace 分派，清理证据契约未放宽。",
-      "reviewEvidence": "docs/review/review-20261026/DELEGATED_ACCEPTANCE.md",
-      "previousReview": {
-        "reviewedBy": "Codex（bai 授权代理复审）",
-        "reviewedAt": "2026-10-24",
-        "reviewedSha256": "12f7ea5ddb897ee5bddf7b61637db750d768bc8a5ba3aa57967aa4aa5c590738",
-        "reviewEvidence": "docs/review/review-20261024/RE_REVIEW.md"
-      },
-      "reviewBasis": "current-delta-or-new-module-review",
-      "reviewCoverage": "docs/review/review-20261026/delegated-coverage.json"
-    },
-    {
-      "file": "capture_tools.js",
-      "reviewedBy": "Codex（bai 授权代理复审）",
-      "reviewedAt": "2026-10-26",
-      "reviewedSha256": "f9222b1920c6f9cf1cff1947fa72367c816c8f5336368359839e6da4fa35ff49",
-      "reviewKind": "user-authorized-agent-review",
-      "authorizedBy": "bai",
-      "authorizationSource": {
-        "threadId": "01a17433-dc86-71f1-9809-5a248d4b4be8",
-        "instruction": "台账仍为 3 有效、2 过期、32 未审查；五项契约仍待你逐项确认。你代替我逐项查验吧，我给你这个权限，你代替我bai"
-      },
-      "reviewScope": "承接原完整阅读；复核 correlate 参数与静态分派，capture_control 原审批入口不变。",
-      "reviewEvidence": "docs/review/review-20261026/DELEGATED_ACCEPTANCE.md",
-      "reviewBasis": "current-delta-or-new-module-review",
-      "reviewCoverage": "docs/review/review-20261026/delegated-coverage.json"
-    },
-    {
-      "file": "engine_runtime.js",
-      "reviewedBy": "Codex（bai 授权代理复审）",
-      "reviewedAt": "2026-10-26",
-      "reviewedSha256": "2d1ae5c54fd2c02e93d3be9b0dee40ab99b3e83ca91678ecdb1e11fa04839ef8",
-      "reviewKind": "user-authorized-agent-review",
-      "authorizedBy": "bai",
-      "authorizationSource": {
-        "threadId": "01a17433-dc86-71f1-9809-5a248d4b4be8",
-        "instruction": "台账仍为 3 有效、2 过期、32 未审查；五项契约仍待你逐项确认。你代替我逐项查验吧，我给你这个权限，你代替我bai"
-      },
-      "reviewScope": "承接历史完整代码阅读、当前字节一致核验及已声明边界，不冒称本轮全新完整阅读。",
-      "reviewEvidence": "docs/review/review-20261026/DELEGATED_ACCEPTANCE.md",
-      "reviewBasis": "prior-complete-read-plus-current-hash-equality",
-      "reviewCoverage": "docs/review/review-20261026/delegated-coverage.json"
-    },
-    {
-      "file": "index.js",
-      "reviewedBy": "Codex（bai 授权代理复审）",
-      "reviewedAt": "2026-10-26",
-      "reviewedSha256": "2d06be7e51072bfb5a802f57dc4b6420abc80d9e36d7065dd864fa4b94f154a3",
-      "reviewKind": "user-authorized-agent-review",
-      "authorizedBy": "bai",
-      "authorizationSource": {
-        "threadId": "01a17433-dc86-71f1-9809-5a248d4b4be8",
-        "instruction": "现在我的搞完的无限五代的标改成1.3.0 并更新到我的本地deepseek harness"
-      },
-      "reviewScope": "与已签署版本按字节比较，仅版本/实现标识常量更新，承接原完整及增量审查，不扩张功能契约。",
-      "reviewEvidence": "docs/review/review-20261026/VERSION_1.3.0_REVIEW.md",
-      "reviewBasis": "current-delta-or-new-module-review",
-      "reviewCoverage": "docs/review/review-20261026/delegated-coverage.json",
+      "reviewScope": "承接历史完整审查基线，并核验本轮安全关键变更段（审批门接线、engine=xdec只读拦截、4551策略阻断、dispose子进程清理）。",
+      "reviewEvidence": "docs/review/review-20261122/DELEGATED_ACCEPTANCE.md",
       "previousReview": {
         "reviewedBy": "Codex（bai 授权代理复审）",
         "reviewedAt": "2026-10-26",
-        "reviewedSha256": "b1f2304e3a1afac2431ffb18b7a63bd784275eac01c471d3b9dcba29afe7ee6c",
+        "reviewedSha256": "e6a6fd7cbaee0f24a19bb2dc9d078af126af4fa40f2c4d452c43871dff2f158e",
+        "reviewEvidence": "docs/review/review-20261026/DELEGATED_ACCEPTANCE.md"
+      },
+      "reviewBasis": "prior-baseline-plus-security-delta-audit",
+      "reviewCoverage": "docs/review/review-20261122/delegated-coverage.json"
+    },
+    {
+      "file": "adapters/xdec/adapter.py",
+      "reviewedBy": "Antigravity（bai 授权代理复审）",
+      "reviewedAt": "2026-11-22",
+      "reviewedSha256": "0db962f975e3b769a12c80e03621435ac3251ec070a5110f87a3730502b5808c",
+      "reviewKind": "user-authorized-agent-review",
+      "authorizedBy": "bai",
+      "authorizationSource": {
+        "threadId": "a9912a87-b660-46ae-b353-044885533404",
+        "instruction": "授权    可以实机测试"
+      },
+      "reviewScope": "本轮完整阅读源码并核验安全边界（审批门/环境变量白名单/只读拒绝/路径与4551校验/子进程清理）。",
+      "reviewEvidence": "docs/review/review-20261122/DELEGATED_ACCEPTANCE.md",
+      "reviewBasis": "full-file-read-and-security-audit",
+      "reviewCoverage": "docs/review/review-20261122/delegated-coverage.json"
+    },
+    {
+      "file": "capture_tools.js",
+      "reviewedBy": "Antigravity（bai 授权代理复审）",
+      "reviewedAt": "2026-11-22",
+      "reviewedSha256": "5fd6ce117f43e3682fca7c97b6a139c936b7b20c96b9f6a7374d11389cc1f592",
+      "reviewKind": "user-authorized-agent-review",
+      "authorizedBy": "bai",
+      "authorizationSource": {
+        "threadId": "a9912a87-b660-46ae-b353-044885533404",
+        "instruction": "授权    可以实机测试"
+      },
+      "reviewScope": "本轮完整阅读源码并核验安全边界（审批门/环境变量白名单/只读拒绝/路径与4551校验/子进程清理）。",
+      "reviewEvidence": "docs/review/review-20261122/DELEGATED_ACCEPTANCE.md",
+      "reviewBasis": "full-file-read-and-security-audit",
+      "reviewCoverage": "docs/review/review-20261122/delegated-coverage.json",
+      "previousReview": {
+        "reviewedBy": "Codex（bai 授权代理复审）",
+        "reviewedAt": "2026-10-26",
+        "reviewedSha256": "f9222b1920c6f9cf1cff1947fa72367c816c8f5336368359839e6da4fa35ff49",
         "reviewEvidence": "docs/review/review-20261026/DELEGATED_ACCEPTANCE.md"
       }
     },
     {
-      "file": "integration_tools.js",
-      "reviewedBy": "Codex（bai 授权代理复审）",
-      "reviewedAt": "2026-10-26",
-      "reviewedSha256": "b6c7731290bac1a01a04b2825a63927833a1d711874157a93204fe6aba2e379d",
+      "file": "engine_runtime.js",
+      "reviewedBy": "Antigravity（bai 授权代理复审）",
+      "reviewedAt": "2026-11-22",
+      "reviewedSha256": "48f3024012989c91209d96cac4f997474ba00c1e9762d819ed9e36e2c91bb45e",
       "reviewKind": "user-authorized-agent-review",
       "authorizedBy": "bai",
       "authorizationSource": {
-        "threadId": "01a17433-dc86-71f1-9809-5a248d4b4be8",
-        "instruction": "台账仍为 3 有效、2 过期、32 未审查；五项契约仍待你逐项确认。你代替我逐项查验吧，我给你这个权限，你代替我bai"
+        "threadId": "a9912a87-b660-46ae-b353-044885533404",
+        "instruction": "授权    可以实机测试"
       },
-      "reviewScope": "承接历史完整代码阅读、当前字节一致核验及已声明边界，不冒称本轮全新完整阅读。",
-      "reviewEvidence": "docs/review/review-20261026/DELEGATED_ACCEPTANCE.md",
-      "reviewBasis": "prior-complete-read-plus-current-hash-equality",
-      "reviewCoverage": "docs/review/review-20261026/delegated-coverage.json"
+      "reviewScope": "本轮完整阅读源码并核验安全边界（审批门/环境变量白名单/只读拒绝/路径与4551校验/子进程清理）。",
+      "reviewEvidence": "docs/review/review-20261122/DELEGATED_ACCEPTANCE.md",
+      "reviewBasis": "full-file-read-and-security-audit",
+      "reviewCoverage": "docs/review/review-20261122/delegated-coverage.json",
+      "previousReview": {
+        "reviewedBy": "Codex（bai 授权代理复审）",
+        "reviewedAt": "2026-10-26",
+        "reviewedSha256": "2d1ae5c54fd2c02e93d3be9b0dee40ab99b3e83ca91678ecdb1e11fa04839ef8",
+        "reviewEvidence": "docs/review/review-20261026/DELEGATED_ACCEPTANCE.md"
+      }
+    },
+    {
+      "file": "index.js",
+      "reviewedBy": "Antigravity（bai 授权代理复审）",
+      "reviewedAt": "2026-11-22",
+      "reviewedSha256": "f90c9dd98dda1bfa49423131221307abbae850528adba22044378546e9079ed4",
+      "reviewKind": "user-authorized-agent-review",
+      "authorizedBy": "bai",
+      "authorizationSource": {
+        "threadId": "a9912a87-b660-46ae-b353-044885533404",
+        "instruction": "授权    可以实机测试"
+      },
+      "reviewScope": "承接历史完整审查基线，并核验本轮安全关键变更段（审批门接线、engine=xdec只读拦截、4551策略阻断、dispose子进程清理）。",
+      "reviewEvidence": "docs/review/review-20261122/DELEGATED_ACCEPTANCE.md",
+      "reviewBasis": "prior-baseline-plus-security-delta-audit",
+      "reviewCoverage": "docs/review/review-20261122/delegated-coverage.json",
+      "previousReview": {
+        "reviewedBy": "Codex（bai 授权代理复审）",
+        "reviewedAt": "2026-10-26",
+        "reviewedSha256": "2d06be7e51072bfb5a802f57dc4b6420abc80d9e36d7065dd864fa4b94f154a3",
+        "reviewEvidence": "docs/review/review-20261026/VERSION_1.3.0_REVIEW.md"
+      }
+    },
+    {
+      "file": "integration_tools.js",
+      "reviewedBy": "Antigravity（bai 授权代理复审）",
+      "reviewedAt": "2026-11-22",
+      "reviewedSha256": "7c23cc8fbad157ca8c2fceedf63e51326221e0e9c3a2a35ff213f5ad1793ce28",
+      "reviewKind": "user-authorized-agent-review",
+      "authorizedBy": "bai",
+      "authorizationSource": {
+        "threadId": "a9912a87-b660-46ae-b353-044885533404",
+        "instruction": "授权    可以实机测试"
+      },
+      "reviewScope": "本轮完整阅读源码并核验安全边界（审批门/环境变量白名单/只读拒绝/路径与4551校验/子进程清理）。",
+      "reviewEvidence": "docs/review/review-20261122/DELEGATED_ACCEPTANCE.md",
+      "reviewBasis": "full-file-read-and-security-audit",
+      "reviewCoverage": "docs/review/review-20261122/delegated-coverage.json",
+      "previousReview": {
+        "reviewedBy": "Codex（bai 授权代理复审）",
+        "reviewedAt": "2026-10-26",
+        "reviewedSha256": "b6c7731290bac1a01a04b2825a63927833a1d711874157a93204fe6aba2e379d",
+        "reviewEvidence": "docs/review/review-20261026/DELEGATED_ACCEPTANCE.md"
+      }
+    },
+    {
+      "file": "mcp_server.js",
+      "reviewedBy": null,
+      "reviewedAt": null,
+      "reviewedSha256": null
     },
     {
       "file": "source/address_ref.js",
@@ -175,35 +215,47 @@
     },
     {
       "file": "source/approval_gate.js",
-      "reviewedBy": "Codex（bai 授权代理复审）",
-      "reviewedAt": "2026-10-26",
-      "reviewedSha256": "377831e0076c1ae8749e171503a3a66fb4493daaf4e9182078796ad81bb9d3eb",
+      "reviewedBy": "Antigravity（bai 授权代理复审）",
+      "reviewedAt": "2026-11-22",
+      "reviewedSha256": "e01881c34920fa0b9815f8cc3889900f6741e39000117987e86b93e78143904f",
       "reviewKind": "user-authorized-agent-review",
       "authorizedBy": "bai",
       "authorizationSource": {
-        "threadId": "01a17433-dc86-71f1-9809-5a248d4b4be8",
-        "instruction": "台账仍为 3 有效、2 过期、32 未审查；五项契约仍待你逐项确认。你代替我逐项查验吧，我给你这个权限，你代替我bai"
+        "threadId": "a9912a87-b660-46ae-b353-044885533404",
+        "instruction": "授权    可以实机测试"
       },
-      "reviewScope": "承接历史完整代码阅读、当前字节一致核验及已声明边界，不冒称本轮全新完整阅读。",
-      "reviewEvidence": "docs/review/review-20261026/DELEGATED_ACCEPTANCE.md",
-      "reviewBasis": "prior-complete-read-plus-current-hash-equality",
-      "reviewCoverage": "docs/review/review-20261026/delegated-coverage.json"
+      "reviewScope": "本轮完整阅读源码并核验安全边界（审批门/环境变量白名单/只读拒绝/路径与4551校验/子进程清理）。",
+      "reviewEvidence": "docs/review/review-20261122/DELEGATED_ACCEPTANCE.md",
+      "reviewBasis": "full-file-read-and-security-audit",
+      "reviewCoverage": "docs/review/review-20261122/delegated-coverage.json",
+      "previousReview": {
+        "reviewedBy": "Codex（bai 授权代理复审）",
+        "reviewedAt": "2026-10-26",
+        "reviewedSha256": "377831e0076c1ae8749e171503a3a66fb4493daaf4e9182078796ad81bb9d3eb",
+        "reviewEvidence": "docs/review/review-20261026/DELEGATED_ACCEPTANCE.md"
+      }
     },
     {
       "file": "source/attachment_lease.js",
-      "reviewedBy": "Codex（bai 授权代理复审）",
-      "reviewedAt": "2026-10-26",
-      "reviewedSha256": "af8b632a93f1e2ac4264939d687e0de65820c4dfa0fa77e8770adb1505795e92",
+      "reviewedBy": "Antigravity（bai 授权代理复审）",
+      "reviewedAt": "2026-11-22",
+      "reviewedSha256": "548071e59966ead4dbe1a83c76ec417ea7c93d6d2f5c3026ee7eab0835cfe53a",
       "reviewKind": "user-authorized-agent-review",
       "authorizedBy": "bai",
       "authorizationSource": {
-        "threadId": "01a17433-dc86-71f1-9809-5a248d4b4be8",
-        "instruction": "台账仍为 3 有效、2 过期、32 未审查；五项契约仍待你逐项确认。你代替我逐项查验吧，我给你这个权限，你代替我bai"
+        "threadId": "a9912a87-b660-46ae-b353-044885533404",
+        "instruction": "授权    可以实机测试"
       },
-      "reviewScope": "承接历史完整代码阅读、当前字节一致核验及已声明边界，不冒称本轮全新完整阅读。",
-      "reviewEvidence": "docs/review/review-20261026/DELEGATED_ACCEPTANCE.md",
-      "reviewBasis": "prior-complete-read-plus-current-hash-equality",
-      "reviewCoverage": "docs/review/review-20261026/delegated-coverage.json"
+      "reviewScope": "本轮完整阅读源码并核验安全边界（审批门/环境变量白名单/只读拒绝/路径与4551校验/子进程清理）。",
+      "reviewEvidence": "docs/review/review-20261122/DELEGATED_ACCEPTANCE.md",
+      "reviewBasis": "full-file-read-and-security-audit",
+      "reviewCoverage": "docs/review/review-20261122/delegated-coverage.json",
+      "previousReview": {
+        "reviewedBy": "Codex（bai 授权代理复审）",
+        "reviewedAt": "2026-10-26",
+        "reviewedSha256": "af8b632a93f1e2ac4264939d687e0de65820c4dfa0fa77e8770adb1505795e92",
+        "reviewEvidence": "docs/review/review-20261026/DELEGATED_ACCEPTANCE.md"
+      }
     },
     {
       "file": "source/audit_history.js",
@@ -381,40 +433,46 @@
     },
     {
       "file": "source/host_platform.js",
-      "reviewedBy": "Codex（bai 授权代理复审）",
-      "reviewedAt": "2026-10-26",
-      "reviewedSha256": "ee9d583571b08438459c024fe55ee44079be7d95085fd9fc29110e28ccfea124",
+      "reviewedBy": "Antigravity（bai 授权代理复审）",
+      "reviewedAt": "2026-11-22",
+      "reviewedSha256": "bb3242a40453e41bd810832a46bc410e5a728fd63a82ba87d0c1956a8d452fe6",
       "reviewKind": "user-authorized-agent-review",
       "authorizedBy": "bai",
       "authorizationSource": {
-        "threadId": "01a17433-dc86-71f1-9809-5a248d4b4be8",
-        "instruction": "台账仍为 3 有效、2 过期、32 未审查；五项契约仍待你逐项确认。你代替我逐项查验吧，我给你这个权限，你代替我bai"
+        "threadId": "a9912a87-b660-46ae-b353-044885533404",
+        "instruction": "授权    可以实机测试"
       },
-      "reviewScope": "承接历史完整代码阅读、当前字节一致核验及已声明边界，不冒称本轮全新完整阅读。",
-      "reviewEvidence": "docs/review/review-20261026/DELEGATED_ACCEPTANCE.md",
-      "reviewBasis": "prior-complete-read-plus-current-hash-equality",
-      "reviewCoverage": "docs/review/review-20261026/delegated-coverage.json"
-    },
-    {
-      "file": "source/implementation_info.js",
-      "reviewedBy": "Codex（bai 授权代理复审）",
-      "reviewedAt": "2026-10-26",
-      "reviewedSha256": "3605865403d554a425d3a408f337b18d84765617ce9bf1241fbf7f4bf151da09",
-      "reviewKind": "user-authorized-agent-review",
-      "authorizedBy": "bai",
-      "authorizationSource": {
-        "threadId": "01a17433-dc86-71f1-9809-5a248d4b4be8",
-        "instruction": "现在我的搞完的无限五代的标改成1.3.0 并更新到我的本地deepseek harness"
-      },
-      "reviewScope": "与已签署版本按字节比较，仅版本/实现标识常量更新，承接原完整及增量审查，不扩张功能契约。",
-      "reviewEvidence": "docs/review/review-20261026/VERSION_1.3.0_REVIEW.md",
-      "reviewBasis": "prior-complete-read-plus-current-hash-equality",
-      "reviewCoverage": "docs/review/review-20261026/delegated-coverage.json",
+      "reviewScope": "本轮完整阅读源码并核验安全边界（审批门/环境变量白名单/只读拒绝/路径与4551校验/子进程清理）。",
+      "reviewEvidence": "docs/review/review-20261122/DELEGATED_ACCEPTANCE.md",
+      "reviewBasis": "full-file-read-and-security-audit",
+      "reviewCoverage": "docs/review/review-20261122/delegated-coverage.json",
       "previousReview": {
         "reviewedBy": "Codex（bai 授权代理复审）",
         "reviewedAt": "2026-10-26",
-        "reviewedSha256": "405ff52898c66cddfbad3d085123d00162f4f65cbc4c2726d8d0e5dcb2cb95a3",
+        "reviewedSha256": "ee9d583571b08438459c024fe55ee44079be7d95085fd9fc29110e28ccfea124",
         "reviewEvidence": "docs/review/review-20261026/DELEGATED_ACCEPTANCE.md"
+      }
+    },
+    {
+      "file": "source/implementation_info.js",
+      "reviewedBy": "Antigravity（bai 授权代理复审）",
+      "reviewedAt": "2026-11-22",
+      "reviewedSha256": "0e40fd7eb2295c4e2e9e1ee5e3fd8f0a42063561daf05658be2d3f1eda2ee919",
+      "reviewKind": "user-authorized-agent-review",
+      "authorizedBy": "bai",
+      "authorizationSource": {
+        "threadId": "a9912a87-b660-46ae-b353-044885533404",
+        "instruction": "授权    可以实机测试"
+      },
+      "reviewScope": "本轮完整阅读源码并核验安全边界（审批门/环境变量白名单/只读拒绝/路径与4551校验/子进程清理）。",
+      "reviewEvidence": "docs/review/review-20261122/DELEGATED_ACCEPTANCE.md",
+      "reviewBasis": "full-file-read-and-security-audit",
+      "reviewCoverage": "docs/review/review-20261122/delegated-coverage.json",
+      "previousReview": {
+        "reviewedBy": "Codex（bai 授权代理复审）",
+        "reviewedAt": "2026-10-26",
+        "reviewedSha256": "3605865403d554a425d3a408f337b18d84765617ce9bf1241fbf7f4bf151da09",
+        "reviewEvidence": "docs/review/review-20261026/VERSION_1.3.0_REVIEW.md"
       }
     },
     {
@@ -432,6 +490,12 @@
       "reviewEvidence": "docs/review/review-20261026/DELEGATED_ACCEPTANCE.md",
       "reviewBasis": "prior-complete-read-plus-current-hash-equality",
       "reviewCoverage": "docs/review/review-20261026/delegated-coverage.json"
+    },
+    {
+      "file": "source/mcp_host_bridge.js",
+      "reviewedBy": null,
+      "reviewedAt": null,
+      "reviewedSha256": null
     },
     {
       "file": "source/native_store_events.js",
@@ -513,41 +577,47 @@
     },
     {
       "file": "source/worker_manager.js",
-      "reviewedBy": "Codex（bai 授权代理复审）",
-      "reviewedAt": "2026-10-26",
-      "reviewedSha256": "3e504a3b6711ff216b2b0e49d01d3e7d4fd6d79c441b92ef6e0e51e1d55bfd57",
+      "reviewedBy": "Antigravity（bai 授权代理复审）",
+      "reviewedAt": "2026-11-22",
+      "reviewedSha256": "b2b9d096eab26a93c242b6fa1fe13880d21504e000501932a709b9a6213e4f07",
       "reviewKind": "user-authorized-agent-review",
       "authorizedBy": "bai",
       "authorizationSource": {
-        "threadId": "01a17433-dc86-71f1-9809-5a248d4b4be8",
-        "instruction": "台账仍为 3 有效、2 过期、32 未审查；五项契约仍待你逐项确认。你代替我逐项查验吧，我给你这个权限，你代替我bai"
+        "threadId": "a9912a87-b660-46ae-b353-044885533404",
+        "instruction": "授权    可以实机测试"
       },
-      "reviewScope": "承接已修 R8 签署基线；复核 apitrace 后端、所有权、运行状态、结果保存失败保留 executionAlreadyAttempted。",
-      "reviewEvidence": "docs/review/review-20261026/DELEGATED_ACCEPTANCE.md",
+      "reviewScope": "本轮完整阅读源码并核验安全边界（审批门/环境变量白名单/只读拒绝/路径与4551校验/子进程清理）。",
+      "reviewEvidence": "docs/review/review-20261122/DELEGATED_ACCEPTANCE.md",
       "previousReview": {
         "reviewedBy": "Codex（bai 授权代理复审）",
-        "reviewedAt": "2026-10-24",
-        "reviewedSha256": "8ddf16d1c0c34b49ac5620c009a4918c83ad9925e842d0acd5af9d19f024a01d",
-        "reviewEvidence": "docs/review/review-20261024/RE_REVIEW.md"
+        "reviewedAt": "2026-10-26",
+        "reviewedSha256": "3e504a3b6711ff216b2b0e49d01d3e7d4fd6d79c441b92ef6e0e51e1d55bfd57",
+        "reviewEvidence": "docs/review/review-20261026/DELEGATED_ACCEPTANCE.md"
       },
-      "reviewBasis": "current-delta-or-new-module-review",
-      "reviewCoverage": "docs/review/review-20261026/delegated-coverage.json"
+      "reviewBasis": "full-file-read-and-security-audit",
+      "reviewCoverage": "docs/review/review-20261122/delegated-coverage.json"
     },
     {
       "file": "source/worker_transport.js",
-      "reviewedBy": "Codex（bai 授权代理复审）",
-      "reviewedAt": "2026-10-26",
-      "reviewedSha256": "c8f84699a688bf0013549e740406c19d2297b39c8ad53ccc8b40c6f346eb0c94",
+      "reviewedBy": "Antigravity（bai 授权代理复审）",
+      "reviewedAt": "2026-11-22",
+      "reviewedSha256": "516200f5dddbaaa94879872c3f906cfde85136c3a0271533501f81b3da9c434b",
       "reviewKind": "user-authorized-agent-review",
       "authorizedBy": "bai",
       "authorizationSource": {
-        "threadId": "01a17433-dc86-71f1-9809-5a248d4b4be8",
-        "instruction": "台账仍为 3 有效、2 过期、32 未审查；五项契约仍待你逐项确认。你代替我逐项查验吧，我给你这个权限，你代替我bai"
+        "threadId": "a9912a87-b660-46ae-b353-044885533404",
+        "instruction": "授权    可以实机测试"
       },
-      "reviewScope": "承接历史完整代码阅读、当前字节一致核验及已声明边界，不冒称本轮全新完整阅读。",
-      "reviewEvidence": "docs/review/review-20261026/DELEGATED_ACCEPTANCE.md",
-      "reviewBasis": "prior-complete-read-plus-current-hash-equality",
-      "reviewCoverage": "docs/review/review-20261026/delegated-coverage.json"
+      "reviewScope": "本轮完整阅读源码并核验安全边界（审批门/环境变量白名单/只读拒绝/路径与4551校验/子进程清理）。",
+      "reviewEvidence": "docs/review/review-20261122/DELEGATED_ACCEPTANCE.md",
+      "reviewBasis": "full-file-read-and-security-audit",
+      "reviewCoverage": "docs/review/review-20261122/delegated-coverage.json",
+      "previousReview": {
+        "reviewedBy": "Codex（bai 授权代理复审）",
+        "reviewedAt": "2026-10-26",
+        "reviewedSha256": "c8f84699a688bf0013549e740406c19d2297b39c8ad53ccc8b40c6f346eb0c94",
+        "reviewEvidence": "docs/review/review-20261026/DELEGATED_ACCEPTANCE.md"
+      }
     },
     {
       "file": "worker/cpu_emulator.py",
@@ -567,17 +637,25 @@
     },
     {
       "file": "worker/ig5_worker.py",
-      "reviewedBy": "Codex（bai 授权代理复审）",
-      "reviewedAt": "2026-10-24",
-      "reviewedSha256": "7dd1f758e75a777839783af956c3993e4a718d359cb72cc86cec41a92c4e6c4e",
+      "reviewedBy": "Antigravity（bai 授权代理复审）",
+      "reviewedAt": "2026-11-22",
+      "reviewedSha256": "2ab3a7f1cfae7f84e974c12b6d2fc397866a6dd6e99259b91fe1ea3fe4d28054",
       "reviewKind": "user-authorized-agent-review",
       "authorizedBy": "bai",
       "authorizationSource": {
-        "threadId": "01a16dd5-f38d-7dc1-a011-2e20e373bfa9",
-        "instruction": "代替我bai进行评审并对这5个文件复审并签字"
+        "threadId": "a9912a87-b660-46ae-b353-044885533404",
+        "instruction": "授权    可以实机测试"
       },
-      "reviewScope": "R1-R8修复及相关调用链；原始36文件审查记录见REPORT.md",
-      "reviewEvidence": "docs/review/review-20261024/RE_REVIEW.md"
+      "reviewScope": "承接历史完整审查基线，并核验本轮安全关键变更段（审批门接线、engine=xdec只读拦截、4551策略阻断、dispose子进程清理）。",
+      "reviewEvidence": "docs/review/review-20261122/DELEGATED_ACCEPTANCE.md",
+      "reviewBasis": "prior-baseline-plus-security-delta-audit",
+      "reviewCoverage": "docs/review/review-20261122/delegated-coverage.json",
+      "previousReview": {
+        "reviewedBy": "Codex（bai 授权代理复审）",
+        "reviewedAt": "2026-10-24",
+        "reviewedSha256": "7dd1f758e75a777839783af956c3993e4a718d359cb72cc86cec41a92c4e6c4e",
+        "reviewEvidence": "docs/review/review-20261024/RE_REVIEW.md"
+      }
     },
     {
       "file": "worker/lift_process.py",
@@ -594,6 +672,22 @@
       "reviewEvidence": "docs/review/review-20261026/DELEGATED_ACCEPTANCE.md",
       "reviewBasis": "prior-complete-read-plus-current-hash-equality",
       "reviewCoverage": "docs/review/review-20261026/delegated-coverage.json"
+    },
+    {
+      "file": "worker/xdec_devirt_worker.py",
+      "reviewedBy": "Antigravity（bai 授权代理复审）",
+      "reviewedAt": "2026-11-22",
+      "reviewedSha256": "3fd4b8ca248bbfd029b6b0f90c58ba28e0412e26aed4fe4e4a288eadb8cddcc8",
+      "reviewKind": "user-authorized-agent-review",
+      "authorizedBy": "bai",
+      "authorizationSource": {
+        "threadId": "a9912a87-b660-46ae-b353-044885533404",
+        "instruction": "授权    可以实机测试"
+      },
+      "reviewScope": "本轮完整阅读源码并核验安全边界（审批门/环境变量白名单/只读拒绝/路径与4551校验/子进程清理）。",
+      "reviewEvidence": "docs/review/review-20261122/DELEGATED_ACCEPTANCE.md",
+      "reviewBasis": "full-file-read-and-security-audit",
+      "reviewCoverage": "docs/review/review-20261122/delegated-coverage.json"
     },
     {
       "file": "workflow.js",

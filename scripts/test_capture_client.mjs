@@ -72,7 +72,7 @@ test('HTTP history is explicitly read in bounded pages and detail is selected in
   await history(h); await select(h, 'first');
   assert.equal(calls[2].query.get('type'), 'capture_detail'); assert.equal(calls[2].query.get('id'), 'first');
   button(h, '下一页流量').props.onClick(); h.render(); await settle(); h.render();
-  assert.match(text(h.tree), /偏移 20/); assert.doesNotMatch(text(h.tree), /生成重放审批草稿/);
+  assert.match(text(h.tree), /偏移 20/); assert.doesNotMatch(text(h.tree), /生成重放草稿/);
   assert.equal(calls[3].query.get('offset'), '20'); assert.equal(button(h, '下一页流量').props.disabled, true);
   button(h, '上一页流量').props.onClick(); await settle(); h.render(); assert.equal(calls[4].query.get('offset'), '0');
   assert.ok(calls.every(call => call.options === undefined)); h.unmount();
@@ -83,7 +83,7 @@ test('late detail for an old selection cannot paint a newer selection', async ()
   const { h } = await mounted(query => query.get('type') === 'capture_status' ? response(status) : query.get('type') === 'capture_history' ? response(list([row('old'), row('new')])) : query.get('id') === 'old' ? old.promise : response(detail('new')));
   await history(h); button(h, 'GET http://localhost:3000/old').props.onClick(); h.render(); await select(h, 'new');
   old.resolve(response(detail('old'))); await settle(); h.render();
-  button(h, '生成重放审批草稿').props.onClick(); h.render(); assert.equal(draftArgs(h).id, 'new'); h.unmount();
+  button(h, '生成重放草稿').props.onClick(); h.render(); assert.equal(draftArgs(h).id, 'new'); h.unmount();
 });
 
 test('refreshing status invalidates in-flight history and all previous detail drafts', async () => {
@@ -104,7 +104,7 @@ test('cross-session records and oversized pages are rejected before rendering', 
 
 test('detail identity mismatches and read errors remain explicit failures', async () => {
   const { h } = await mounted(query => response(query.get('type') === 'capture_status' ? status : query.get('type') === 'capture_history' ? list([row('first')]) : detail('wrong')));
-  await history(h); await select(h, 'first'); assert.match(text(h.tree), /流量详情身份已变化/); assert.doesNotMatch(text(h.tree), /生成重放审批草稿/); h.unmount();
+  await history(h); await select(h, 'first'); assert.match(text(h.tree), /流量详情身份已变化/); assert.doesNotMatch(text(h.tree), /生成重放草稿/); h.unmount();
   const failed = await mounted(() => ({ ok: false, status: 503 })); assert.match(text(failed.h.tree), /HTTP 503/); failed.h.unmount();
 });
 
@@ -114,9 +114,9 @@ test('start requires an explicit scope and only inserts a user-editable composer
     captureInsertion: () => insertion,
     insertText: (...args) => { inserted.push(args); return true; }, persistDraft: () => inserted.push('persist'), submit: () => assert.fail('must never submit'),
   } });
-  button(h, '生成启动审批草稿').props.onClick(); h.render(); assert.match(text(h.tree), /请填写明确的/);
+  button(h, '生成启动草稿').props.onClick(); h.render(); assert.match(text(h.tree), /请填写明确的/);
   input(h, '捕获目标范围').props.onChange({ target: { value: 'http://localhost:3000,https://localhost:4443' } }); h.render();
-  button(h, '生成启动审批草稿').props.onClick(); h.render();
+  button(h, '生成启动草稿').props.onClick(); h.render();
   assert.deepEqual(draftArgs(h), { port: 0, scope: ['http://localhost:3000', 'https://localhost:4443'], action: 'start' });
   input(h, '待发送流量工具草稿').props.onChange({ target: { value: input(h, '待发送流量工具草稿').props.value + '\n请先核对监听范围。' } }); h.render();
   button(h, '插入会话草稿（待发送）').props.onClick(); h.render();
@@ -127,7 +127,7 @@ test('start requires an explicit scope and only inserts a user-editable composer
 test('composer absence or stale insertion keeps a copyable draft without persistence', async () => {
   for (const props of [{}, { inputActions: { captureInsertion: () => ({}), insertText: () => false, persistDraft: () => assert.fail('must not persist rejected insertion') } }]) {
     const { h, calls } = await mounted(() => response(status), props);
-    button(h, '生成停止审批草稿').props.onClick(); h.render(); button(h, '插入会话草稿（待发送）').props.onClick(); h.render();
+    button(h, '生成停止草稿').props.onClick(); h.render(); button(h, '插入会话草稿（待发送）').props.onClick(); h.render();
     assert.equal(draftArgs(h).action, 'stop'); assert.match(text(h.tree), /复制草稿|复制下方草稿/); assert.equal(calls.length, 1); h.unmount();
   }
 });
@@ -136,17 +136,17 @@ test('HTTPS decryption stays explicit in drafts and displays actual CA evidence 
   const { h, calls } = await mounted(() => response({ ...status, tlsInterceptEnabled: true, certificate: { certificatePath: 'C:/capture/capture-ca.pem', fingerprint256: '11:22' } }));
   assert.match(text(h.tree), /HTTPS 解密已启用/); assert.match(text(h.tree), /C:\/capture\/capture-ca.pem/); assert.match(text(h.tree), /11:22/);
   input(h, '捕获目标范围').props.onChange({ target: { value: 'https://localhost:4443/path' } }); h.render();
-  button(h, '生成启动审批草稿').props.onClick(); h.render(); assert.match(text(h.tree), /仅协议、主机和端口/);
+  button(h, '生成启动草稿').props.onClick(); h.render(); assert.match(text(h.tree), /仅协议、主机和端口/);
   input(h, '捕获目标范围').props.onChange({ target: { value: 'https://localhost:4443' } }); h.render();
   input(h, '启用 HTTPS 解密').props.onChange({ target: { checked: true } }); h.render();
-  button(h, '生成启动审批草稿').props.onClick(); h.render(); assert.equal(draftArgs(h).tls, true);
+  button(h, '生成启动草稿').props.onClick(); h.render(); assert.equal(draftArgs(h).tls, true);
   assert.equal(calls.length, 1); h.unmount();
 });
 
 test('replay and export drafts retain captured identity and do not perform HTTP writes', async () => {
   const { h, calls } = await mounted(query => response(query.get('type') === 'capture_status' ? status : query.get('type') === 'capture_history' ? list([row('selected')]) : detail('selected')));
   await history(h); await select(h, 'selected');
-  button(h, '生成重放审批草稿').props.onClick(); h.render(); assert.deepEqual(draftArgs(h), { id: 'selected', session_id: 'session-1', action: 'replay' });
+  button(h, '生成重放草稿').props.onClick(); h.render(); assert.deepEqual(draftArgs(h), { id: 'selected', session_id: 'session-1', action: 'replay' });
   button(h, '生成响应正文导出草稿').props.onClick(); h.render();
   assert.deepEqual(draftArgs(h), { id: 'selected', session_id: 'session-1', body: 'response', action: 'export' });
   assert.match(input(h, '待发送流量工具草稿').props.value, /调用 ig5_capture，/); assert.equal(calls.length, 3); h.unmount();
@@ -154,7 +154,7 @@ test('replay and export drafts retain captured identity and do not perform HTTP 
 
 test('CONNECT records clearly expose encrypted metadata and no replay or body export controls', async () => {
   const { h } = await mounted(query => response(query.get('type') === 'capture_status' ? status : query.get('type') === 'capture_history' ? list([row('tls', { encrypted: true })]) : detail('tls', { encrypted: true })));
-  await history(h); await select(h, 'tls'); assert.match(text(h.tree), /没有解密后的 HTTP/); assert.doesNotMatch(text(h.tree), /生成重放审批草稿|正文导出草稿/); h.unmount();
+  await history(h); await select(h, 'tls'); assert.match(text(h.tree), /没有解密后的 HTTP/); assert.doesNotMatch(text(h.tree), /生成重放草稿|正文导出草稿/); h.unmount();
 });
 
 test('WebSocket payloads retain frame direction and compression caveats without HTTP replay', async () => {

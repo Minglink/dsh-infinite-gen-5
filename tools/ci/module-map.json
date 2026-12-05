@@ -4,8 +4,8 @@
     {
       "name": "host",
       "trust": "critical",
-      "desc": "编排层：worker 调度与只读数据路由，允许依赖其他各层",
-      "pattern": "^source/(worker_manager|read_only_data_route).js$"
+      "desc": "编排层：worker 调度、只读数据路由与跨宿主 MCP 桥接，允许依赖其他各层",
+      "pattern": "^source/(worker_manager|read_only_data_route|mcp_host_bridge|mcp_workbench_html)\\.js$"
     },
     {
       "name": "platform",
@@ -35,7 +35,7 @@
       "name": "entry",
       "trust": "standard",
       "desc": "插件入口与工具装配",
-      "pattern": "^(index|client|advanced_tools|analysis_tools|capture_tools|integration_tools|engine_runtime|workflow|semantic_diff|semantic_diff_async|semantic_diff_worker)\\.js$"
+      "pattern": "^(index|client|mcp_server|advanced_tools|analysis_tools|capture_tools|integration_tools|engine_runtime|workflow|semantic_diff|semantic_diff_async|semantic_diff_worker)\\.js$"
     }
   ],
   "layerRules": {
@@ -61,6 +61,8 @@
   },
   "sensitiveFiles": [
     "index.js",
+    "mcp_server.js",
+    "source/mcp_host_bridge.js",
     "capture_tools.js",
     "integration_tools.js",
     "workflow.js",
@@ -68,8 +70,10 @@
     "adapters/ghidra/script_api.py",
     "worker/lift_process.py",
     "worker/cpu_emulator.py",
+    "worker/xdec_devirt_worker.py",
     "adapters/x64dbg/adapter.py",
-    "adapters/vmci/adapter.py"
+    "adapters/vmci/adapter.py",
+    "adapters/xdec/adapter.py"
   ],
   "sensitiveFilesNote": "只登记文件本身，不展开其依赖：审批门接线所在的入口文件，以及真正执行脚本、仿真、调试和子进程的 Python 执行器。",
   "sensitiveRoots": "^source/(approval_gate|attachment_lease|audit_history|capture_ca|capture_proxy|history_index|patch_export|project_store|worker_manager|worker_transport)\\.js$"

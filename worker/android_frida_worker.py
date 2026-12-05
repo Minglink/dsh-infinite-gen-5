@@ -129,6 +129,72 @@ for (const spec of SPECS) {{
         }});
       }}
     }}
+  }} else if (spec.layer === 'stalker') {{
+    if (Process.arch !== 'arm64') {{
+      emit('stalker-unsupported-arch', {{ arch: Process.arch, library: spec.library }});
+      continue;
+    }}
+    const maxEvents = Math.max(1, Math.min(Number(spec.maxEvents || 20000), 50000));
+    const attachStalker = (mod) => {{
+      const symAddr = spec.offset ? mod.base.add(ptr(spec.offset)) : mod.findExportByName(spec.symbol);
+      if (!symAddr) {{
+        emit('hook-miss', {{ layer: 'stalker', library: spec.library, symbol: spec.symbol || spec.offset, reason: 'symbol-not-found' }});
+        return;
+      }}
+      const modEnd = mod.base.add(mod.size);
+      Interceptor.attach(symAddr, {{
+        onEnter() {{
+          this.tid = Process.getCurrentThreadId();
+          this.events = [];
+          this.flows = [];
+          this.callgraph = [{{ callsite: symAddr.toString(), callee: symAddr.toString(), enterSeq: 0, leaveSeq: 0 }}];
+          this.truncated = false;
+          Stalker.follow(this.tid, {{
+            events: {{ call: true, ret: true, block: true }},
+            onReceive: (raw) => {{
+              const parsed = Stalker.parse(raw, {{ annotate: true }});
+              for (const row of parsed) {{
+                if (this.events.length >= maxEvents) {{ this.truncated = true; break; }}
+                const kind = row[0];
+                const src = row[1];
+                const dst = row[2];
+                if (src && src.compare(mod.base) >= 0 && src.compare(modEnd) < 0) {{
+                  this.events.push({{ pc: src.toString() }});
+                  if (dst && dst.compare(mod.base) >= 0 && dst.compare(modEnd) < 0) {{
+                    this.flows.push({{ from: src.toString(), to: dst.toString(), kind: String(kind) }});
+                    if (kind === 'call') {{
+                      this.callgraph.push({{ callsite: src.toString(), callee: dst.toString(), enterSeq: this.events.length - 1, leaveSeq: this.events.length - 1 }});
+                    }}
+                  }}
+                }}
+              }}
+            }}
+          }});
+        }},
+        onLeave() {{
+          Stalker.unfollow(this.tid);
+          Stalker.flush();
+          if (this.callgraph.length) this.callgraph[0].leaveSeq = Math.max(0, this.events.length - 1);
+          emit('stalker-trace', {{
+            arch: 'aarch64',
+            library: mod.name,
+            moduleName: mod.name,
+            modulePath: mod.path,
+            moduleBase: mod.base.toString(),
+            moduleSize: mod.size,
+            threadId: this.tid,
+            targetAddress: symAddr.toString(),
+            events: this.events,
+            flows: this.flows,
+            callgraph: this.callgraph,
+            truncated: this.truncated,
+            maxEvents,
+          }});
+        }}
+      }});
+    }};
+    const stMod = Process.findModuleByName(spec.library);
+    if (stMod) attachStalker(stMod);
   }}
 }}
 

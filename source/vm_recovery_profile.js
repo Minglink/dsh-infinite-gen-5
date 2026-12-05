@@ -9,16 +9,27 @@ import { handlerProfileSchema,runVmHandlerProfile } from './vm_handler_profile.j
 import { contextProfileSchema,runVmContextProfile } from './vm_context_profile.js';
 import { progressionSchemas, runVmProgression } from './vm_program.js';
 import {instanceSchemas,runVmInstances} from './vm_instance_workflow.js';
+import { committedBytes, exactReportRef } from './evidence_adapters/vm_context.js';
+import { verifyVmIrReport } from './verifiers/vm_ir_verify.js';
+
+const vmIrVerifySchema = {
+  type: 'object',
+  properties: {
+    report_ref: { type: 'object', properties: { id: { type: 'string' }, sha256: { type: 'string', pattern: '^[a-f0-9]{64}$' } }, required: ['id', 'sha256'], additionalProperties: false },
+  },
+  required: ['report_ref'],
+  additionalProperties: false,
+};
 
 export const recoveryProfileSchema = {
   type: 'object', properties: { case_ref: { type: 'object', properties: {
     path: { type: 'string' },
     sha256: { type: 'string', pattern: '^[a-f0-9]{64}$' },
-  }, required: ['path', 'sha256'], additionalProperties: false }, observations: observationProfileSchema, roles: roleProfileSchema, flow: flowProfileSchema,recurrences:recurrenceProfileSchema,handlers:handlerProfileSchema,context:contextProfileSchema },
+  }, required: ['path', 'sha256'], additionalProperties: false }, observations: observationProfileSchema, roles: roleProfileSchema, flow: flowProfileSchema,recurrences:recurrenceProfileSchema,handlers:handlerProfileSchema,context:contextProfileSchema, vm_ir_verify: vmIrVerifySchema },
   oneOf: [{ required: ['case_ref'] }, { required: ['observations'] }, { required: ['roles'] }, { required: ['flow'] },{required:['recurrences']},{required:['handlers']},{required:['context']}, ...Object.keys(progressionSchemas).map(k => ({ required: [k] }))], additionalProperties: false,
 };
 Object.assign(recoveryProfileSchema.properties, progressionSchemas,instanceSchemas);
-recoveryProfileSchema.oneOf.push(...Object.keys(instanceSchemas).map(k=>({required:[k]})));
+recoveryProfileSchema.oneOf.push(...Object.keys(instanceSchemas).map(k=>({required:[k]})), { required: ['vm_ir_verify'] });
 function fields(value, keys, name) {
   if (!value || typeof value !== 'object' || ![Object.prototype, null].includes(Object.getPrototypeOf(value))
     || Reflect.ownKeys(value).some(key => !keys.includes(key) || !Object.hasOwn(Object.getOwnPropertyDescriptor(value, key), 'value'))
@@ -51,6 +62,30 @@ export function runRecoveryProfile(mgr, args, cfg) {
   if (args.recovery && Object.hasOwn(args.recovery, 'roles')) {
     fields(args.recovery, ['roles'], 'recovery');
     return runVmRoleProfile(mgr, cfg, args.recovery.roles);
+  }
+  if (args.recovery && Object.hasOwn(args.recovery, 'vm_ir_verify')) {
+    fields(args.recovery, ['vm_ir_verify'], 'recovery');
+    fields(args.recovery.vm_ir_verify, ['report_ref'], 'vm_ir_verify');
+    exactReportRef(args.recovery.vm_ir_verify.report_ref);
+    const devirtArtifacts = mgr.xdecDevirt?.artifacts || mgr.analysis?.artifacts;
+    const saved = committedBytes(devirtArtifacts, args.recovery.vm_ir_verify.report_ref, 'vm-devirt', 'devirt').record;
+    const payload = saved.result;
+    const runVerify = async () => {
+      const verification = mgr.analysis?.jobs
+        ? await mgr.analysis.jobs.runSettled('vm-ir-verify', { vmIr: payload.vmIr, vectors: payload.vectors || [], workerReport: payload.report }, mgr.scope?.getStore()?.signal)
+        : verifyVmIrReport({ vmIr: payload.vmIr, vectors: payload.vectors || [], workerReport: payload.report });
+      const outRecord = mgr.analysis.artifacts.save({ kind: 'vm-ir-verify', action: 'verify', result: verification }, { maxBytes: 2 * 1024 * 1024 });
+      return {
+        recovery: {
+          ...verification,
+          reportRef: { id: outRecord.id, sha256: mgr.analysis.artifacts.metadata(outRecord.id).result.recordSha256 },
+          sourceReportRef: args.recovery.vm_ir_verify.report_ref,
+          executionPerformed: false,
+          changesExecutionAuthority: false,
+        },
+      };
+    };
+    return runVerify();
   }
   if (args.recovery && Object.hasOwn(args.recovery, 'observations')) {
     fields(args.recovery, ['observations'], 'recovery');

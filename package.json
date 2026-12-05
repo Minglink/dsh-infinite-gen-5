@@ -1,17 +1,27 @@
 {
   "name": "dsh-infinite-gen-5",
-  "version": "1.4.0",
-  "description": "无限五代（IG5）：DeepSeek Harness 统一 Reverse / Ghidra 静态分析与 x64dbg 无头调试工作台。独立 HTTP/HTTPS 流量采集与分析。",
+  "version": "1.6.0",
+  "description": "无限五代（IG5）：跨宿主全自动逆向工程工作台（DeepSeek Harness / Antigravity / Claude Code / Codex），集成 Reverse / Ghidra 静态分析、x64dbg 无头全自动调试、Unicorn 仿真与 HTTP/HTTPS 流量分析。",
   "type": "module",
   "main": "./index.js",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
+    "./mcp": "./mcp_server.js",
     "./package.json": "./package.json"
+  },
+  "bin": {
+    "ig5-mcp": "./mcp_server.js"
   },
   "files": [
     "index.js",
     "client.js",
+    "mcp_server.js",
+    ".mcp.json",
+    ".claude-plugin/",
+    "hosts/",
+    "agents/",
+    "assets/",
     "advanced_tools.js",
     "analysis_tools.js",
     "semantic_diff.js",
@@ -191,14 +201,15 @@
     "test:vm-handlers-runtime": "node scripts/test_vm_handlers_runtime.mjs",
     "test:flow-pairs": "node --test scripts/test_flow_pair_sampling.mjs",
     "test:flow-pairs-runtime": "node scripts/test_flow_pair_sampling_runtime.mjs",
-    "test:review-fixes": "node --test scripts/test_review_fixes.mjs scripts/test_capture_proxy.mjs && \".\\runtimes\\ghidra\\python\\python.exe\" -I -B scripts/test_runtime_policy.py"
+    "test:review-fixes": "node --test scripts/test_review_fixes.mjs scripts/test_capture_proxy.mjs && \".\\runtimes\\ghidra\\python\\python.exe\" -I -B scripts/test_runtime_policy.py",
+    "test:multihost": "node --test scripts/test_mcp_multihost.mjs"
   },
   "dsh": {
     "id": "dsh-infinite-gen-5",
     "name": "无限五代",
-    "version": "1.4.0",
+    "version": "1.6.0",
     "repo": "Minglink/dsh-infinite-gen-5",
-    "permissions": "子进程(python worker)、文件写(artifacts)、会话投影、客户端侧栏 tab、显式范围的本地代理与网络请求（审批）",
+    "permissions": "子进程(python worker)、文件写(artifacts)、会话投影、客户端侧栏 tab、全自动逆向修改/调试与显式范围的本地代理",
     "bundle": {
       "patch": "./cordis.patch.yml"
     },

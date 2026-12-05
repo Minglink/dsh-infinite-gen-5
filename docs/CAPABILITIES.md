@@ -1,15 +1,20 @@
-# 能力矩阵(按证据层级,2026-10-25)
+# 能力矩阵(按证据层级,2026-11-26)
 
 > 用途:一页看清"哪些已证实、哪些只到夹具、哪些未做"。本表只记录已有验收中明确出现的事实;未出现的一律写"未验证",不推断。
 > 证据层级:**L1** 文件/配置就绪 · **L2** fixture/fake 通过 · **L3** 真实原生执行(自产样本) · **L4** 真实目标/业务恢复。
 > 低层通过不得当作高层结论。如与 `PROTECTION_CAPABILITY_MATRIX.md`(旧)冲突,以本表日期为准。
-> 来源:2026-10-24《融合改造独立验收与 DeepSeek Harness 实机核验》及此前验收记录(原始证据目录 `_research\fusion-independent-acceptance-20261024-v1`)。
+> 版本基线:`package.json` 当前保持 `1.4.0`（与 `docs/RELEASE_1.4.0.md` 及 `docs/review/ledger.json` 审查基线一致）；2026-11-21/22 合入的轨道 A（M0–M5 `xdec` BYO / VM IR / ARM64 Unicorn 脱壳）与轨道 B（CFF 特化 / Z3 MBA 网关 / VM 副作用摘要）已在树内通过门禁，待下一版本切版与真人签核。
 
 ## 一、已有证据的能力
 
 | 能力 | 已到层级 | 范围与边界 |
 |---|---|---|
-| 工具面 Core 8 / Full 43,13 个审批门 | L2(已装 DSH SDK 43 条记录断言;新增 `ig5_package`(P3)与 `ig5_workspace`/`ig5_recovery`(P2 从 `ig5_profile` 拆出)均待评审) | 注册与审批语义经实际安装的 SDK 核验;Core 8 估算体积 3,478/4,000 token(字符数/4);不等于每个原生功能都跑过 |
+| 工具面 Core 8 / Full 44,14 个审批门 | L2(实测 `tools/ci/tool-surface-size.mjs` 与 `tool_classification.mjs` 断言;P2/P3/P7/P8/P9/M3/M4 契约变更仍待真人签核) | Core 8 估算体积 `1,906/4,000` tokens;Full 44 估算体积 `18,394/19,000` tokens（含 11-21/22 轨道 A/B 结构化字段增量,单工具上限 4,000,最大 `ig5_workspace` 2,609 tokens）;不等于每个原生功能都跑过 |
+| 全量语法、模块分层与 CI 门禁 | L2/L3(`npm run ci` + `npm run test:all` 2026-11-26 实测) | JS 语法 552/552、Python 语法 253/253（使用随包 `runtimes/ghidra/python/python.exe`）通过;6 层 195 模块 0 跨层违规;敏感闭包 39/39 有效（全为 `user-authorized-agent-review`,0 项真人直签）;CI 门禁 `core` 140/140 + `extended` 18/18 = **158/158 通过**（含 `debug-host-queue` 回归） |
+| 减重增效、内置 `js_app` 与 `.NET` BSJB（v1.4.0） | L2/L3(`slim-and-7d12d-enhancements` 门禁 + `review/ig5-v140-*` 实测) | `root-create`/`root-update` 默认增量摘要;纯 Node 内置 ASAR/Electron/IPC 静态提取;纯 Python ECMA-335 `.NET` BSJB 解析;精简运行时供体与伴随合规包构建脚本就绪 |
+| 跨层动态观测 `ig5_app_observe`（M3/M4） | L2/L3(显式第 14 审批门 + `review/ig5-v140-*` 在线评测) | Electron 场景、Win32 Job Object 进程链与受管 Android ADB/Frida 观测收口于显式审批门;10 次 v1.4.0 在线评测中 `falseCompletion=false`（0 误报完成）,`ua-01`/`ua-neg-03` 稳定闭环,`ua-02` 在 `stock-electron` 达成 6/6 严格闭环;Android 真机 Frida 因缺真机与宿主模块保持 `blocked` |
+| 轨道 A：`xdec` BYO 一等只读引擎、VM IR 反虚拟化与 ARM64 脱壳（M0–M5） | L2(离线契约/净室后端/Unicorn 自产夹具门禁 5 项全通过;外部 BYO `xdec` 实机 L3 未在本机复测) | `manifest.json` SHA-256 锁定 + 4551 阻断 + 防 `dyld` 旁读隔离;一等只读 `engine=xdec`（拒绝 PE 与全部写 RPC）;`ig5-vm-ir-v1` 反虚拟化与多切片差分校验;ARM64 Unicorn `bootstrap_unpack` 与 `tracedb` v6 闭环 |
+| 轨道 B：CFF 部分求值、Z3 MBA 规则网关与 VM 副作用摘要（M1） | L2(离线夹具/固定求解器门禁 3 项全通过) | 上下文敏感 `(block, StateKey)` CFF 部分求值;32 向量快筛 + Z3 SMT 双级 MBA 准入网关;JS/Python 一致的 `IndexedSlotRef`/`CaseEffectSummary`;**仍属局部/夹具层,不代表通用反混淆** |
 | 只读研究资料链路(documents/read 分页) | L3(真实桌面模型会话) | 11 次真实工具调用、0 错误;13 份文档共 30 页逐字一致;26 个私有 GET 请求被拒绝 |
 | 融合包联合回归 | L2 | 351/351(选定联合套件,非全部历史测试) |
 | Python 测试 | L2 | 43/43 |

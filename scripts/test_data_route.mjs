@@ -653,7 +653,7 @@ function wrappedTools(mgr) {
     installAutonomyHost: () => ({ beforePreExecute() {}, dispose() {} }),
     RootInvestigationStore, parseAndStripResearch, RESEARCH_BINDING_SCHEMA, runManagedToolExecution,
     resolveConfig: () => cfg, WorkerManager: class { constructor() { return mgr; } },
-    installDiagRoute() {}, installJobsRoute() {}, installDataRoute() {}, installApprovalGate() {},
+    installDiagRoute() {}, installJobsRoute() {}, installDataRoute() {}, installActionRoute() {}, installApprovalGate() {},
     defineIg5Tools, IG5_WRITE_TOOLS: WRITE_TOOLS,
     PLUGIN_ID: 'dsh-infinite-gen-5', engineId, publicEngineError,
     jsonToolOutput: value => JSON.parse(JSON.stringify(value)),
@@ -703,4 +703,26 @@ const missingRuntime = new WorkerManager({ ...cfg, pythonExe: path.join(os.tmpdi
 await assert.rejects(missingRuntime.open('C:\\fixtures\\sample.exe'), /ENOENT/);
 assert.equal(missingRuntime.sessions.size, 0, 'early spawn failure must be caught rather than become an uncaught error');
 
-console.log('IG5 data route and metadata: approval isolation, executed engine/target audit attribution, user_only, inactive sessions, and success/failure Reverse redaction passed.');
+// Verify revision-keyed LRU static read cache hits without extra worker RPC and invalidates on dbRevision bump
+{
+  const cacheRoute = makeRoute(true);
+  const snap0 = encodeURIComponent(JSON.stringify(cacheRoute.mgr.evidence(cacheRoute.session)));
+  const q0 = '?type=decompile&target=' + encodeURIComponent(cacheRoute.target) + '&ea=0x401000&expected_snapshot=' + snap0;
+  const r1 = await cacheRoute.request(q0);
+  assert.equal(r1.status, 200);
+  assert.equal(cacheRoute.calls.length, 1);
+  const r2 = await cacheRoute.request(q0);
+  assert.equal(r2.status, 200);
+  assert.equal(cacheRoute.calls.length, 1, 'identical static read at same dbRevision must hit in-memory LRU cache');
+  cacheRoute.session.dbRevision = 1;
+  const staleRes = await cacheRoute.request(q0);
+  assert.equal(staleRes.body.code, 'STALE_DATA_CONTEXT', 'old snapshot must be rejected after dbRevision bump');
+  const snap1 = encodeURIComponent(JSON.stringify(cacheRoute.mgr.evidence(cacheRoute.session)));
+  const q1 = '?type=decompile&target=' + encodeURIComponent(cacheRoute.target) + '&ea=0x401000&expected_snapshot=' + snap1;
+  const r3 = await cacheRoute.request(q1);
+  assert.equal(r3.status, 200);
+  assert.equal(cacheRoute.calls.length, 2, 'bumping dbRevision must fetch fresh worker data');
+  assert.equal(r3.body.dbRevision, 1);
+}
+
+console.log('IG5 data route and metadata: approval isolation, executed engine/target audit attribution, user_only, LRU cache invalidation, inactive sessions, and success/failure Reverse redaction passed.');

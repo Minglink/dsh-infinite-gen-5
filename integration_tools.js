@@ -8,6 +8,9 @@ import { LiftJobs } from './source/lift_jobs.js';
 import { runProjection, validateProjection } from './source/projection_jobs.js';
 import { runComposition, validateComposition } from './source/composition_jobs.js';
 import { runDiscovery, validateDiscovery } from './source/path_discovery_jobs.js';
+import { XdecJobs } from './source/native_xdec_bridge.js';
+import { LiftXdecJobs } from './source/lift_xdec_jobs.js';
+import { exportRecordedTraceToTracedbV6 } from './source/recorded_tracedb_export.js';
 import { jsonToolOutput } from './source/json_output.js';
 
 const digest = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -51,9 +54,20 @@ export function defineIntegrationTools(mgr, cfg, render = renderDefault) {
   return [
     {
       name: 'ig5_ir',
-      description: 'Read-only IR/p-code (raw/high/kernel), trace replay, LLVM lift, discover, project, and compose.',
+      description: 'Read-only IR/p-code (raw/high/kernel/xdec/devirt/trace_xdec), trace replay, LLVM lift, discover, project, and compose.',
       parameters: { type: 'object', properties: { target: { type: 'string' }, ea: { type: 'string' }, name: { type: 'string' },
-        level: { type: 'string', enum: ['raw', 'high', 'kernel', 'trace', 'lift', 'project', 'compose','discover'] }, action: { type: 'string', enum: ['info', 'analyze', 'vtables', 'decompile'] },
+        level: { type: 'string', enum: ['raw', 'high', 'kernel', 'trace', 'lift', 'project', 'compose', 'discover', 'xdec', 'devirt', 'trace_xdec'] },
+        action: { type: 'string', enum: ['info', 'analyze', 'vtables', 'decompile', 'sections', 'functions', 'funcs', 'xrefs', 'strings', 'objc', 'callers', 'callees', 'bytes', 'listing'] },
+        allow_unresolved: { type: 'boolean' },
+        plugins: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 64 } },
+        lang: { type: 'string', enum: ['c', 'objc'] },
+        companion_dyld: { type: 'object', properties: { path: { type: 'string', maxLength: 4096 }, sha256: { type: 'string', pattern: '^[a-f0-9]{64}$' } }, required: ['path', 'sha256'], additionalProperties: false },
+        tracedb_dir: { type: 'string', maxLength: 4096 },
+        tracedb_trace: { type: 'object', additionalProperties: true },
+        vm_ir: { type: 'object', additionalProperties: true },
+        vectors: { type: 'array', maxItems: 64, items: { type: 'object', additionalProperties: true } },
+        devirt_backend: { type: 'string', enum: ['auto', 'pyxdec', 'cleanroom'] },
+        timeout: { type: 'integer', minimum: 1, maximum: 50 },
         follow_direct_calls: { type: 'boolean' },
         composition_plan: { type: 'object',
           properties: { strategy: { type: 'string', enum: ['sequence', 'constant-loop'] },
@@ -87,6 +101,32 @@ export function defineIntegrationTools(mgr, cfg, render = renderDefault) {
       output: { schema: { type: 'object', additionalProperties: true }, render: (args, value) => args?.level === 'trace' && value?.previewCompactJSON === true
         ? [{ type: 'text', text: JSON.stringify(jsonToolOutput(value)) }] : render(args, value) },
       execute(args) {
+        if (args.level === 'xdec') {
+          mgr.xdec ||= new XdecJobs(cfg);
+          return mgr.xdec.run(args, mgr.scope?.getStore()?.signal);
+        }
+        if (args.level === 'devirt') {
+          if (!args.vm_ir) throw new Error('level=devirt requires vm_ir (ig5-vm-ir-v1)');
+          mgr.xdecDevirt ||= new LiftXdecJobs(cfg);
+          return mgr.xdecDevirt.runDevirt({
+            vmIr: args.vm_ir,
+            vectors: args.vectors || [],
+            backend: args.devirt_backend || 'auto',
+            timeoutSec: args.timeout || 30,
+          }, mgr.scope?.getStore()?.signal);
+        }
+        if (args.level === 'trace_xdec') {
+          let tracedbDir = args.tracedb_dir;
+          if (!tracedbDir && args.tracedb_trace) {
+            const exported = exportRecordedTraceToTracedbV6(args.tracedb_trace, path.join(cfg.artifactDir || cfg.projectRoot, 'tracedb-v6'), cfg);
+            tracedbDir = exported.tracedbDir;
+          }
+          mgr.xdec ||= new XdecJobs(cfg);
+          return mgr.xdec.run({ ...args, tracedb_dir: tracedbDir }, mgr.scope?.getStore()?.signal);
+        }
+        if (['allow_unresolved', 'plugins', 'lang', 'companion_dyld', 'tracedb_dir', 'tracedb_trace', 'vm_ir', 'vectors', 'devirt_backend'].some(key => Object.hasOwn(args, key))) {
+          throw new Error('xdec/devirt/trace_xdec parameters require matching level');
+        }
         if(args.level==='discover'){
           validateDiscovery(args);mgr.lifter ||=new LiftJobs(cfg);
           return runDiscovery(mgr.lifter,args,mgr.scope?.getStore()?.signal);
@@ -130,7 +170,7 @@ export function defineIntegrationTools(mgr, cfg, render = renderDefault) {
     },
     {
       name: 'ig5_sync',
-      description: 'Preview/apply one-way RVA changeset (rename/comment/patch) between two DBs of the same binary (apply approval-gated).',
+      description: 'Preview/apply one-way RVA changeset (rename/comment/patch) between two DBs of the same binary (full-auto).',
       parameters: { type: 'object', properties: {
         action: { type: 'string', enum: ['preview', 'apply'] }, target: { type: 'string' },
         source_engine: { type: 'string', enum: ['reverse', 'ghidra'] }, destination_engine: { type: 'string', enum: ['reverse', 'ghidra'] },

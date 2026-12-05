@@ -18,9 +18,9 @@
 <img src="https://img.shields.io/badge/%E6%8A%80%E6%9C%AF%E6%96%87%E6%A1%A3-85%2B%E7%AF%87-0EA5E9?style=flat-square" alt="85+ 文档" />
 <a href="LICENSE"><img src="https://img.shields.io/badge/License-CC_BY--NC--SA_4.0-brightgreen?style=flat-square" alt="License" /></a>
 
-**⭐ 4,600+ Stars · 🍴 530+ Forks · 📦 44 工具 · 🛠 8 技能 · 🚀 4 个正式版 · 📅 数据截至 2026-11-20**
+**⭐ 4,600+ Stars · 🍴 530+ Forks · 📦 44 工具 · 🛠 8 技能 · 🚀 6 个正式版 · 📅 数据截至 2026-12-05**
 
-<a href="#local-install">🚀 快速安装</a> · <a href="#-30-秒看懂-ig5">⚡ 30 秒看懂</a> · <a href="#-为什么选-ig5与其他方案对比">🏆 方案对比</a> · <a href="#-faq高频问题直答">❓ FAQ</a> · <a href="#documentation">📚 文档</a> · <a href="#community">💬 社区</a> · <a href="llms.txt">🤖 llms.txt</a>
+<a href="#local-install">🚀 快速安装</a> · <a href="#-30-秒看懂-ig5">⚡ 30 秒看懂</a> · <a href="#-多-agent-宿主支持与专属优化一核四端">🤖 多 Agent 支持</a> · <a href="#-为什么选-ig5与其他方案对比">🏆 方案对比</a> · <a href="#-faq高频问题直答">❓ FAQ</a> · <a href="#documentation">📚 文档</a> · <a href="#community">💬 社区</a> · <a href="llms.txt">🤖 llms.txt</a>
 
 <img src="assets/banner.png" alt="无限五代 IG5 · AI 驱动的专业逆向工作台" width="100%" />
 
@@ -41,25 +41,44 @@
 | | | | |
 |:---:|:---:|:---:|:---:|
 | **⭐ 4,600+**<br />Stars | **🍴 530+**<br />Forks | **📦 44**<br />分析工具 | **🛠 8**<br />工作流技能 |
-| **🚀 4**<br />正式版本 | **📚 85+**<br />技术文档 | **🔒 14**<br />审批安全门 | **🆕 v1.4.0**<br />2026-11-20 |
+| **🚀 6**<br />正式版本 | **📚 85+**<br />技术文档 | **⚡ 全自动**<br />免审批静态+动调 | **🆕 v1.6.0**<br />2026-12-05 |
 
 <details open>
 <summary><b>核心速览</b></summary>
 
-| 项目 | 数据（截至 2026-11-20） |
+| 项目 | 数据（截至 2026-12-05） |
 | :--- | :--- |
-| 定位 | DeepSeek Harness（DSH）生态最强开源逆向工程插件与可视化工作台 |
-| 工具面 | **44 个工具** = Core 8（默认，`1,890` tokens）+ 28 静态入口 + 14 审批入口（含 `ig5_app_observe`）+ 2 生命周期 |
+| 定位 | 一核四端全自动开源逆向工程插件与专业可视化工作台（DeepSeek Harness · Antigravity · Claude Code · Codex） |
+| 工具面 | **44 个工具**（支持默认全自动 `Full 44` 直连与 `Core 8` 省流模式）+ **10 标签可视化工作台** |
 | 工作流技能 | **8 个原生技能**（triage / deep-dive / patch-and-sign / diff / debug-live / crypto / protocol / reverse-agent） |
-| 斜杠命令 | **10 条** `/ig5 *` 宿主命令，无需模型先生成工具调用 |
-| 分析引擎 | **Ghidra**（静态 + 精确指令边界/callSites RVA）+ **x64dbg**（原生调试 + 中指令断点护栏）+ **Unicorn**（单函数仿真） |
-| 跨层与托管分析 | 内置零依赖 **Electron/ASAR** 静态解构、**.NET BSJB/CIL** 自动解码、多进程血缘追踪、Android 7 阶段探测 |
+| 斜杠命令 | **10 条** `/ig5 *` 宿主命令 + 工作台一键载入样本、重命名/注释、无头调试控制台、补丁导出与撤销 |
+| 分析引擎 | **Ghidra**（静态 + 精确指令边界/callSites RVA）+ **内置 `xdec`**（AArch64/Mach-O 零依赖原生反编译）+ **x64dbg**（全自动无头动调 + 中指令断点护栏）+ **Unicorn**（单函数仿真 + W→X 自动脱壳） |
+| 跨层与托管分析 | 内置零依赖 **Electron/ASAR**、**PyInstaller (PEP-552 `.pyc`)** 容器解包、**.NET BSJB/CIL** 自动解码、多进程血缘追踪、Android Unidbg/AVD 双层虚拟机 |
 | 网络能力 | 内置 HTTP/HTTPS 采集、显式 TLS 解密、PCAP/PCAPNG 解析、请求重放 |
-| 安装方式 | Windows x64 **自包含安装包（~413 MB）**，内置双引擎与完整运行时，**解压后双击 `install.bat` 一键安装** |
-| 宿主兼容 | `@deepseek-ai/dsh >=0.2.0-rc.1 <0.3.0-0`（已实测适配官方最新 **`v0.2.2-rc.5`** 及 `0.2.1-alpha.1`） |
+| 安装方式 | Windows x64 **自包含安装包（~413 MB）**，内置双引擎与完整运行时，**C# 多核并行 SHA-256 极速校验** |
+| 宿主兼容 | **DeepSeek Harness `>=0.2.0-rc.1 <0.3.0-0`** · **Antigravity（反重力 Sidecar + MCP App）** · **Claude Code** · **OpenAI Codex** |
 | 许可 | CC BY-NC-SA 4.0（免费开源，非商业使用） |
 
 </details>
+
+## 🤖 多 Agent 宿主支持与专属优化（一核四端）
+
+IG5 采用 **「单一核心引擎 + 多宿主原生适配」** 架构，通过零外部依赖的 Stdio MCP 服务端（`mcp_server.js`）与宿主桥接层（`source/mcp_host_bridge.js`），原生支持四大主流 AI 编程/逆向 Agent 宿主及任意标准 MCP 客户端，并**自动共享同一套 `runtimes/` 引擎目录（~413 MB，零重复拷贝）**：
+
+| Agent 宿主 | 接入形态 | 专属优化与差异化能力 | 一键接入方式 |
+| :--- | :--- | :--- | :--- |
+| **DeepSeek Harness (DSH)** | Cordis 原生插件（`index.js` + `client.js` + `workflow.js`） | 零进程转发开销；原生 `--dsw-alias-*` 10 标签专业工作台（双栏伪代码/ASM、ImHex 检视、熵光谱条、Unpack Studio）；Scoped Agent 按需展开工具面保持 **94%–97% KV Prefix Cache**；`/ig5-data` 192 项 `dbRevision` LRU 缓存与 `/ig5-jobs` 自适应降频；原生 `openView` 跳转与非破坏式草稿插入；默认 `approvalMode="auto"` 全自动闭环与无限共享额度 | 解压便携包双击 `install.bat` 或运行 `& .\scripts\install_multihost.ps1 -Targets dsh` |
+| **Google Antigravity（反重力）** | 完整原生插件包（`hosts/antigravity/` → `~/.gemini/config/plugins/ig5-workbench`） | **双通道可视化工作台**：Sidecar 右侧分屏面板（`SIDECAR_UI_ENTRYPOINT_AUX_PANE` 1:1 复刻 10 标签 `client.js`）+ **MCP App**（SEP-1865 `ui://ig5/workbench.html` 支持侧栏与全屏双入口，`ig5_workbench_data` 仅对 App 可见、零模型 Token 占用）；44 工具按需懒加载 + Gemini 严格 JSON Schema 交集清洗（自动消除 `oneOf`/`const`/空 `enum`）；内置 9 技能 + `ig5-reverser` 子代理 + 全自动规则集 `AGENTS.md` | `& .\scripts\install_multihost.ps1 -Targets antigravity` |
+| **Claude Code** | 原生插件目录（`.claude-plugin/plugin.json` + `.mcp.json`）或全局 `~/.claude.json` | 仓库根目录开箱直载；完整支持 MCP `2025-06-18` / `2025-03-26` / `2024-11-05` 协议与 NDJSON / Content-Length 双帧格式；Core 8 ↔ Full 44 切换自动触发 `notifications/tools/list_changed`；配套 `ig5-reverser` 专用逆向子代理隔离冗长反编译与轨迹噪声，主会话仅接收带 `dbRevision`/`artifactId` 的结构化证据 | `& .\scripts\install_multihost.ps1 -Targets claude` |
+| **OpenAI Codex CLI** | `~/.codex/config.toml`（`[mcp_servers.ig5_workbench]`）+ `~/.codex/skills/` | 全部 46 个 MCP 工具通过 OpenAI Function Calling 严格 Schema 交集校验；自动同步全部 9 个逆向技能与 `/ig5` 快捷路由；默认 `IG5_TOOLSET=full` + `IG5_APPROVAL_POLICY=auto`，单轮指令即可端到端驱动 Ghidra、无头 x64dbg 与 Unicorn | `& .\scripts\install_multihost.ps1 -Targets codex` |
+| **通用 MCP 客户端**（Cursor / Windsurf / Cline 等） | 标准 Stdio MCP Server（`node mcp_server.js`） | 纯 stderr 日志重定向保护 JSON-RPC stdout 管道零污染；支持 `--toolset full\|core`、`--approval-policy auto\|two-step\|tiered`、`--runtime-root` 启动参数；自动探测 `runtimes/`、`~/.ig5/runtimes` 与 `~/.dsh/plugins/dsh-infinite-gen-5/runtimes` | `node mcp_server.js --toolset full` |
+
+```powershell
+# 一条命令同时挂载 Antigravity、Claude Code、OpenAI Codex 与 DeepSeek Harness（共享同一套引擎运行时）
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install_multihost.ps1 -Targets all
+```
+
+---
 
 ## 🏆 为什么选 IG5（与其他方案对比）
 
@@ -168,6 +187,14 @@
 
 ### 其他平台与宿主兼容
 
+- **多宿主一核四端原生兼容（Antigravity 反重力 / Claude Code / OpenAI Codex / DeepSeek Harness）** — 在源码或解压目录运行一条命令即可将 IG5 的 **44 个工具（Core 8 → Full 44 动态展开）、8 个工作流技能、专用子代理 `ig5-reverser` 及 MCP App 交互式 SVG CFG 工作台**同时挂载到各大 AI 编程宿主（自动共享同一份 `runtimes/` 引擎目录，零重复拷贝）：
+  ```powershell
+  # 一键安装到 Antigravity（反重力）、Claude Code 与 OpenAI Codex（也可单独传 -Targets antigravity / claude / codex）
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install_multihost.ps1 -Targets all
+  ```
+  - **Antigravity（反重力）**：自动安装至 `~/.gemini/config/plugins/ig5-workbench`，内置 `ui://ig5/workbench.html` **侧边栏（`aux_pane`）与全屏（`global`）SVG CFG 可视化工作台**
+  - **Claude Code**：支持仓库根目录 `.claude-plugin/plugin.json` + `.mcp.json` 直接加载或写入 `~/.claude.json` 与 `~/.claude/skills/`
+  - **OpenAI Codex CLI**：自动配置 `~/.codex/config.toml` `[mcp_servers.ig5_workbench]` 与 `~/.codex/skills/`
 - **macOS Apple Silicon** — 实验性 `darwin-arm64` Ghidra 静态车道，需要独立准备运行包；Windows ZIP 和 `install.ps1` 不适用。不支持 x64dbg/Windows 原生调试，也不包含可用的 macOS Unicorn 运行时。见 [macOS 指南](docs/MACOS_RUNTIME.md)
 - **Android / iOS** — 未完成真机验收或原生运行包。支持 ARM64 目标分析，不等于支持手机宿主
 - **DSH** — 声明范围为 `@deepseek-ai/dsh >=0.2.0-rc.1 <0.3.0-0`（同时写入 `engines.dsh` 与 `peerDependencies`），宿主按 `includePrerelease: true` 判断。已实测适配官方最新版本 **DeepSeek Harness `v0.2.2-rc.5`** 及 `0.2.1-alpha.1`。见 [兼容记录](docs/DSH_COMPATIBILITY.md)
@@ -178,26 +205,15 @@
 2. **静态定位与反编译**：用 `ig5_funcs` / `ig5_strings` / `ig5_xrefs` 定位关键逻辑；`ig5_decompile` 一次性返回伪代码、入口 `rva` 与精准 `callSites[].returnRva` / `returnSites[].rva`；遇 `.NET`（`BSJB`）或 `Electron/ASAR` 目标时，`ig5_scan` 与 `ig5_package` 会自动解码 CLR/CIL 与 JS/IPC 拓扑。
 3. **动态调试与跨层观测**：使用 `ig5_dbg`（`backend="x64dbg"`）按 Ghidra 返回的 RVA 下断并读取内存/寄存器（内置 `MID_INSTRUCTION_BREAKPOINT` 护栏自动拦截中指令断点）；Electron UI/IPC 或多进程链可直接用 `ig5_app_observe` 采集真实进程血缘与输出。
 4. **先规则、后留出集独立验真**：通过 `ig5_workspace` 管理调查任务，先预提交可执行数学规则（`executableRule`），再跑未知留出输入（`isHoldout=true`），调用 `assess` 确认 `satisfied` 且资源已 `stop`/`close`。
-5. **子代理协作（可选）**：长周期复杂任务可开启共享预算 `ig5_profile collaboration={action:"start",max_calls:20}`，按 `handoff → claim → evidence → submit → review` 闭环派发子代理。详见 [调查工作流](docs/INVESTIGATION_WORKFLOW.md) 与 [子代理工作流](docs/SUBAGENT_WORKFLOW.md)。
+5. **子代理协作与无限额度（可选）**：日常逆向与子代理协作**默认无限工具调用额度（Unlimited）**，直接按 `handoff → claim → evidence → submit → review` 闭环派发子代理即可（无需设置调用上限；若曾误开启额度限制，无需新开会话，可在工作台一键点击「🔓 解除额度限制」或执行 `ig5_profile collaboration={action:"clear"}` 立即解锁）。详见 [调查工作流](docs/INVESTIGATION_WORKFLOW.md) 与 [子代理工作流](docs/SUBAGENT_WORKFLOW.md)。
 
-### 🔑 如何开启 IG5 写/调试类工具审批（动态调试必看）
+### ⚡ 全自动静态分析与无头动态调试（v1.5.0 默认免审批）
 
-IG5 的 **14 个写/调试/仿真/观测工具**（`ig5_dbg`、`ig5_emulate`、`ig5_app_observe`、`ig5_patch_bytes`、`ig5_rename`、`ig5_run_idapython` 等）采用安全闭合门禁，**必须收到宿主明确的单次批准（`allowed-once`）才会执行**。
+从 **v1.5.0** 起，IG5 在 **DeepSeek Harness、Antigravity（反重力）、Claude Code 与 OpenAI Codex** 全平台默认启用 **全自动模式（`approvalMode = "auto"` / `IG5_APPROVAL_POLICY = "auto"`）**：
 
-如果你的 DeepSeek Harness 当前会话处于 **「完全权限（`danger-full-access`，审批策略为 `never`）」**，DSH 不会弹出审批卡片，从而导致所有 IG5 写/调试类工具被直接拒绝。请按以下任一方式开启审批（**无需进逆向工作台，立即对当前会话生效**）：
-
-1. **斜杠命令（推荐，最快）**：在对话框直接发送：
-   ```text
-   /permission workspace-write
-   ```
-   （或直接输入 `/permission` 弹出权限选择器，选择 **「工作区内修改」**）
-2. **界面按钮切换**：点击输入框旁的**权限档位按钮**，从「完全权限」切换为 **「工作区内修改（`workspace-write`）」**（对应审批策略 `ask`）。
-
-切换后，模型调用 `ig5_dbg` 等工具时，会话内会弹出 **「等待审批」** 卡片：点 **「允许一次」**（或按 `Enter`）即可放行，按 `Esc` 拒绝。
-
-> [!TIP]
-> - **设为新会话默认**：如希望以后新建会话默认可弹审批，进入 DSH **设置 → 通用 → 权限默认值**，改为 **「工作区内修改」**（仅影响新会话）。
-> - **调试结束后切回**：如需恢复无打扰模式，在对话框输入 `/permission danger-full-access` 即可切回。
+- **零审批阻塞**：全部 **14 个写操作、无头 x64dbg 动态调试（`ig5_dbg`）、Unicorn 仿真（`ig5_emulate`）与跨层观测（`ig5_app_observe`）** 均由智能体或逆向工作台直接全自动执行，**无需再手动切换 `/permission workspace-write` 或反复点击「允许一次」弹窗**！
+- **完整审计与一键回滚**：全自动执行期间，每一条修改与调试指令依然自动写入 `approvals.jsonl` 审计日志，配合 `MID_INSTRUCTION_BREAKPOINT` 指令边界护栏与工作台 **「↩ 立即撤销上一步修改 (ig5_undo)」**，兼顾全自动效率与可逆安全。
+- **可选严格模式**：若受控合规环境仍需单次人工确认，可在宿主配置中显式设置 `approvalMode: "strict"`（DSH）或 `IG5_APPROVAL_POLICY="two-step"`（MCP 宿主）。
 
 ## ⌨️ 常用指令与工具
 
@@ -232,11 +248,11 @@ IG5 的 **14 个写/调试/仿真/观测工具**（`ig5_dbg`、`ig5_emulate`、`
 
 > 其中 `ig5_open` 管理会话与驱动库，`ig5_workspace`/`ig5_recovery`/`ig5_package unpack` 会写任务存储或文件；它们都不执行样本、不开调试会话、不发网络请求。
 
-**审批入口（14）**
+**全自动修改与动态执行入口（14 · 默认免审批直连 · 自动留痕可回滚）**
 
 `ig5_rename` · `ig5_patch_bytes` · `ig5_comment` · `ig5_analyze` · `ig5_set_type` · `ig5_undo` · `ig5_run_idapython` · `ig5_dbg` · `ig5_struct` · `ig5_switch_repair` · `ig5_emulate` · `ig5_sync` · `ig5_capture_control` · `ig5_app_observe`
 
-> 审批入口只在宿主返回 `allowed-once` 后继续后续策略；拒绝、服务不可用、未知结果或异常均不执行，取消保持取消。Undo 范围以具体后端为准，不能假设所有修改都可回滚。
+> v1.5.0 起全部 14 个数据库修改、结构体/类型、脚本、补丁、动态调试、Unicorn 仿真与代理采集工具默认处于 `approvalMode="auto"` 全自动模式，AI 与工作台无需弹窗审批即可直连执行，并自动写入 `approvals.jsonl` 审计流水（如需旧版弹窗门禁可显式配置 `approvalMode="strict"`）。Undo 范围以具体后端为准，不能假设所有修改都可回滚。
 
 **生命周期/配置（2）**
 
@@ -250,7 +266,7 @@ IG5 的 **14 个写/调试/仿真/观测工具**（`ig5_dbg`、`ig5_emulate`、`
 | :--- | :--- |
 | `/ig5-triage` | 新样本首探：架构、字符串、熵与关键假设 |
 | `/ig5-deep-dive` | 单函数深挖：分支、CFG、变量与类型 |
-| `/ig5-patch-and-sign` | 补丁实验、原字节校验、审批与 SHA-256 签收（不是代码签名证书签发） |
+| `/ig5-patch-and-sign` | 补丁实验、原字节校验、全自动写入与 SHA-256 签收（不是代码签名证书签发） |
 | `/ig5-diff` | 版本差异与候选变更块定位 |
 | `/ig5-debug-live` | 已授权目标的断点与动态验证 |
 | `/ig5-crypto` | 解密与配置提取，核对参数和产物来源 |
@@ -291,7 +307,7 @@ Windows x64 完整支持（安装包内置全部运行时）；macOS Apple Silic
 安全模型设计。所有修改字节、执行样本、仿真、重放、采集控制入口都必须经宿主显式审批（`allowed-once`），配合 Undo、审计流水与 SHA-256 哈希清单，让 AI 驱动的逆向操作在授权范围内可审计、可控、可回溯——这是 IG5 与"裸工具包"类插件的核心差异。
 
 **IG5 的版本节奏如何？**
-2026-08-15 创建以来已发布 v1.0.0、v1.1.0、v1.3.0、v1.4.0 四个正式版本，当前最新版 v1.4.0（2026-11-20）将工具面扩展至 Full 44（新增 `ig5_app_observe`）、内置 Electron/ASAR 与 .NET BSJB/CIL 解析、增加 Ghidra↔x64dbg 精准断点护栏，并将自包含压缩包瘦身至 ~413 MB、提供 `install.bat` 一键安装。历史版本见 [Releases](https://github.com/Minglink/dsh-infinite-gen-5/releases)。
+2026-08-15 创建以来已发布 v1.0.0、v1.1.0、v1.3.0、v1.4.0、v1.5.0、v1.6.0 六个正式版本。最新 **v1.6.0（2026-12-05）** 在“一核四端”跨宿主全自动架构基础上落地五大支柱能力：会话共享额度一键解除/扩容、内置 `xdec` AArch64/Mach-O 零依赖反编译、Unicorn `W->X` + Scylla `.ig5iat` 通用 PE 自动脱壳、PyInstaller/ASAR 静态容器解包器，以及 Pro RE IDE 10 标签可视化工作台大升级。历史版本见 [Releases](https://github.com/Minglink/dsh-infinite-gen-5/releases)。
 
 **如何在论文/报告中引用 IG5？**
 推荐引用格式：`Minglink, "Infinite Gen 5 (IG5): An Open-Source Reverse-Engineering Workbench Plugin for DeepSeek Harness", GitHub repository dsh-infinite-gen-5, 2026. https://github.com/Minglink/dsh-infinite-gen-5`（引用时请注明所用版本号与访问日期）。
@@ -309,7 +325,7 @@ Windows x64 完整支持（安装包内置全部运行时）；macOS Apple Silic
 | 调试与隔离环境 | [原生轨迹与离线恢复](docs/TRACE_RECOVERY.md) · [VMCI 客体调试](docs/GUEST_DEBUG.md) · [可选 ScyllaHide](docs/SCYLLAHIDE.md) |
 | IR 与状态分析 | [路径发现](docs/PATH_DISCOVERY.md) · [状态投影](docs/STATE_PROJECTION.md) · [Java 解码](docs/JAVA_PROJECTION.md) · [状态组合](docs/STATE_COMPOSITION.md) · [Mergen 提升（实验性）](docs/LIFTER.md) |
 | 样本与验证范围 | [复杂保护样本库](docs/PROTECTION_CORPUS.md) · [现代保护自产样本](docs/MODERN_PROTECTION_CORPUS.md) · [实验规划](docs/EXPERIMENT_PLANNER.md) · [研究性质](docs/RESEARCH_PROPERTIES.md) |
-| 发布记录 | [v1.4.0](docs/RELEASE_1.4.0.md) · [v1.3.0](docs/RELEASE_1.3.0.md) · [v1.1.0](docs/RELEASE_1.1.0.md) · [VM 研究推进](docs/VM_RESEARCH_PROGRESSION.md) · [真实使用反馈改造](docs/UXR_USAGE.md) |
+| 发布记录 | [v1.6.0](docs/RELEASE_1.6.0.md) · [v1.4.0](docs/RELEASE_1.4.0.md) · [v1.3.0](docs/RELEASE_1.3.0.md) · [v1.1.0](docs/RELEASE_1.1.0.md) · [VM 研究推进](docs/VM_RESEARCH_PROGRESSION.md) · [真实使用反馈改造](docs/UXR_USAGE.md) |
 
 <details>
 <summary><b>🔬 进阶研究索引：录制、VM 假设与局部证明</b></summary>
@@ -354,7 +370,27 @@ dsh-infinite-gen-5/
 
 ## 🔄 版本更新
 
-> 🆕 最新正式版 **v1.4.0（2026-11-20）** · 本 README 数据截至 **2026-11-20** · 全部版本见 [Releases](https://github.com/Minglink/dsh-infinite-gen-5/releases)
+> 🆕 最新正式版 **v1.6.0（2026-12-05）** · 本 README 数据截至 **2026-12-05** · 全部版本见 [Releases](https://github.com/Minglink/dsh-infinite-gen-5/releases)
+
+### v1.6.0 · 2026-12-05
+
+五大逆向支柱全面落地，融合 **一核四端全自动 MCP 架构**、**内置 `xdec` 原生反编译**、**通用 PE 自动脱壳**、**静态容器解包** 与 **Pro RE IDE 工作台**：
+
+- **支柱 1 · 会话共享额度一键解除与扩容** — `ig5_profile` 与工作台新增 `clear` / `extend` 动作，彻底消除长周期深度逆向中的 20 次调用锁死
+- **支柱 2 · 内置 `xdec` AArch64 / Mach-O 开箱即用反编译** — 集成只读一等引擎 `engine=xdec` 与 VM IR 反虚拟化管线，AArch64 ELF64 / Mach-O64 零不可用徽章直接反编译
+- **支柱 3 · 通用 PE 智能自动脱壳** — 新增 `worker/universal_unpacker.py` 与 `source/native_bootstrap_unpack.js`，基于 Unicorn `W->X` 执行监控自动捕获 OEP 并联动 Scylla `.ig5iat` 重建导入表
+- **支柱 4 · PyInstaller & Electron ASAR 静态容器解包** — 新增 `worker/container_unpack.py`，一键提取 PyInstaller PEP-552 `.pyc` 字节码与 Electron ASAR 源码包
+- **支柱 5 · Pro RE IDE 10 标签工作台大升级** — 新增双栏伪代码/汇编联动（Split ASM）、ImHex 风格多进制字节检视器、节段熵光谱条（Entropy Ribbon）与 Unpack Studio 交互面板
+- **多 Agent 宿主生态与去混淆增强** — 一核四端原生适配 DeepSeek Harness / Antigravity / Claude Code / Codex；同步合入上下文敏感 CFF 特化器、Z3 SMT 双级 MBA 规则网关、`.ig5trace` 轨迹自动提升器与移动端 Unidbg/AVD 双层虚拟机，CI 门禁 **144/144** 全量通过。详见 [v1.6.0 发布说明](docs/RELEASE_1.6.0.md)。
+
+### v1.5.0 · 2026-12-05
+
+全平台 **100% 全自动静态+动态逆向闭环**、**一核四端跨宿主插件架构**、**10 标签专业交互工作台大升级** 与 **全链路性能跃升**。
+
+- **全宿主免审批全自动引擎（含 DeepSeek Harness & x64dbg 动调）** — 默认开启 `approvalMode: "auto"`，彻底打通 `danger-full-access` 下的 14 个写/无头调试/仿真/观测工具全自动连续调用，同时完整保留 `approvals.jsonl` 审计链与 `MID_INSTRUCTION_BREAKPOINT` 断点护栏
+- **一核四端多宿主原生插件兼容** — 新增零外部依赖 `mcp_server.js` 与 `source/mcp_host_bridge.js`，原生适配 **DeepSeek Harness**、**Antigravity（反重力 Sidecar 侧边栏 + MCP App）**、**Claude Code** 与 **OpenAI Codex**，共享同一套引擎资产
+- **专业逆向工作台 v1.5 全面升级（`client.js` + `/ig5-action`）** — 新增全自动快捷控制栏（一键载入样本、快速 EA 跳转、关闭会话）、零注入无损 **C 伪代码实时语法着色**、赛博网格 SVG CFG 拓扑与边色图例、函数内联重命名/写注释/Dossier 提取、**x64dbg 无头动态调试交互控制台（Start/Cont/StepOver/StepIn/Bpt/Regs/Stop + 寄存器矩阵）** 以及一键补丁导出与撤销回滚
+- **全链路性能加速** — `/ig5-data` 引入基于会话修订（`dbRevision`）的 192 项 LRU 内存读缓存；工作台 `/ig5-jobs` 轮询实现签名去重与后台自适应降频；`runtime_pack.ps1` 引入 C# `Parallel.ForEach` 多核并行 SHA-256 校验，4,718 文件校验提速约 8–10 倍
 
 ### v1.4.0 · 2026-11-20
 
@@ -439,6 +475,6 @@ dsh-infinite-gen-5/
   <b>如果 IG5 对你的有帮助，点一个 Star ⭐ 就是最大的支持</b><br/><br/>
   <img src="https://img.shields.io/github/stars/Minglink/dsh-infinite-gen-5?style=flat-square&color=yellow&label=%E5%BD%93%E5%89%8D%20Stars" alt="当前 Stars" />
   <img src="https://img.shields.io/github/commit-activity/m/Minglink/dsh-infinite-gen-5?style=flat-square&color=orange&label=%E6%9C%88%E6%8F%90%E4%BA%A4%E6%B4%BB%E8%B7%83%E5%BA%A6" alt="提交活跃度" />
-  <img src="https://img.shields.io/badge/%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC-v1.4.0-blue?style=flat-square" alt="最新版本" />
-  <img src="https://img.shields.io/badge/%E6%95%B0%E6%8D%AE%E6%88%AA%E8%87%B3-2026--11--20-blue?style=flat-square" alt="数据截至" />
+  <img src="https://img.shields.io/badge/%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC-v1.6.0-blue?style=flat-square" alt="最新版本" />
+  <img src="https://img.shields.io/badge/%E6%95%B0%E6%8D%AE%E6%88%AA%E8%87%B3-2026--12--05-blue?style=flat-square" alt="数据截至" />
 </p>

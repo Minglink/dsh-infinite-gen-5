@@ -1,0 +1,21 @@
+{
+  "command": "node",
+  "args": ["main.mjs"],
+  "restart_policy": "always",
+  "display_name": "IG5 逆向工作台",
+  "description": "无限五代 (IG5) 10 合 1 专业逆向工程工作台：函数与 SVG 控制流图 (CFG)、C 伪代码、变量切片、字符串、节段/导入/结构体、熵扫描、加解密/协议证据、持久调查与方法库、流量采集、补丁审计与 x64dbg 快照。",
+  "has_web_ui": true,
+  "agent_permissions": {
+    "allows_user_interactions": false
+  },
+  "ui_config": {
+    "display_name": "IG5 逆向工作台",
+    "views": [
+      {
+        "path": "/",
+        "entrypoint": "SIDECAR_UI_ENTRYPOINT_AUX_PANE",
+        "title": "IG5 逆向工作台"
+      }
+    ]
+  }
+}

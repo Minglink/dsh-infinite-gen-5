@@ -5,7 +5,22 @@ import time
 from memory_image import MemoryImage, MEMORY_BUDGET, PAGE_SIZE, PERM_READ, PERM_WRITE, integer, page_range
 
 
-WRITE_TRACE_BYTES, WRITE_TRACE_RANGES, WRITE_TRACE_RANGE_BYTES = 1 << 20, 64, 4096
+WRITE_TRACE_BYTES, WRITE_TRACE_RANGES, WRITE_TRACE_RANGE_BYTES = 16 << 20, 256, 1 << 20
+
+# Optional lightweight Windows user-mode environment (TEB/PEB/WinAPI stubs) for
+# emulating packed/obfuscated stubs, anti-debug checks, and SP/VMP IAT trampolines.
+_WIN_TEB_BASE = 0x7FF00000
+_WIN_PEB_BASE = 0x7FF02000
+_WIN_STUB_BASE = 0x7FFE0000
+_WIN_HEAP_BASE = 0x60000000
+_WIN_API_OFFSETS = {
+    'IsDebuggerPresent': 0x00,
+    'GetTickCount': 0x10,
+    'GetTickCount64': 0x20,
+    'GetProcessHeap': 0x30,
+    'VirtualAlloc': 0x40,
+    'VirtualProtect': 0x50,
+}
 
 
 def emulate_image(image, params):
@@ -34,6 +49,8 @@ def emulate_image(image, params):
     trace_writes = params.get('trace_writes', False)
     if not isinstance(trace_writes, bool):
         raise ValueError('trace_writes must be a boolean')
+    windows_env = bool(params.get('windows_env', False))
+    allow_smc = bool(params.get('allow_smc', False))
     max_instructions = max(1, min(integer(params.get('max_instructions') or 100000), 1000000))
     timeout_ms = max(1, min(integer(params.get('timeout_ms') or 1000), 10000))
     memory, captures = params.get('memory') or [], params.get('capture') or []
@@ -122,6 +139,10 @@ def emulate_image(image, params):
         mu.mem_write(address, data)
     # Protect only after engine snapshots, synthetic stack and user buffers
     # have been initialized. Coalesce equal adjacent pages into bounded runs.
+    if allow_smc:
+        for page in list(permissions):
+            if page != sentinel and permissions[page] != 0:
+                permissions[page] = permissions[page] | PERM_WRITE
     ordered_pages = sorted(pages)
     first = previous = ordered_pages[0]
     permission = permissions[first]
@@ -133,6 +154,60 @@ def emulate_image(image, params):
         first = previous = page
         permission = permissions[page]
     mu.mem_protect(first, previous - first + PAGE_SIZE, permission)
+    win_env_info = None
+    win_api_calls = []
+    win_heap_cursor = [_WIN_HEAP_BASE]
+    if windows_env and arch == 'x86':
+        from memory_image import PERM_EXEC
+        for base in (_WIN_TEB_BASE, _WIN_PEB_BASE):
+            mu.mem_map(base, PAGE_SIZE, PERM_READ | PERM_WRITE)
+        mu.mem_map(_WIN_STUB_BASE, PAGE_SIZE, PERM_READ | PERM_EXEC)
+        # Populate minimal TEB -> PEB pointer (x64 gs:[0x60], x86 fs:[0x30]) with BeingDebugged=0, NtGlobalFlag=0
+        if bits == 64:
+            mu.mem_write(_WIN_TEB_BASE + 0x30, _WIN_TEB_BASE.to_bytes(8, 'little'))
+            mu.mem_write(_WIN_TEB_BASE + 0x60, _WIN_PEB_BASE.to_bytes(8, 'little'))
+            mu.reg_write(regs.UC_X86_REG_GS_BASE, _WIN_TEB_BASE)
+        else:
+            mu.mem_write(_WIN_TEB_BASE + 0x18, _WIN_TEB_BASE.to_bytes(4, 'little'))
+            mu.mem_write(_WIN_TEB_BASE + 0x30, _WIN_PEB_BASE.to_bytes(4, 'little'))
+            mu.reg_write(regs.UC_X86_REG_FS_BASE, _WIN_TEB_BASE)
+        # Write RET (0xC3) stubs at _WIN_STUB_BASE + offset and hook execution
+        stub_addr_to_name = {}
+        for api_name, off in _WIN_API_OFFSETS.items():
+            addr = _WIN_STUB_BASE + off
+            mu.mem_write(addr, b'\xc3')
+            stub_addr_to_name[addr] = api_name
+        def on_win_stub(uc, address, size, _):
+            api = stub_addr_to_name.get(address)
+            if not api:
+                return
+            ret_val = 0
+            if api == 'IsDebuggerPresent':
+                ret_val = 0
+            elif api in ('GetTickCount', 'GetTickCount64'):
+                ret_val = 0x10000
+            elif api == 'GetProcessHeap':
+                ret_val = _WIN_HEAP_BASE
+            elif api == 'VirtualAlloc':
+                req_size = uc.reg_read(regs.UC_X86_REG_RDX if bits == 64 else regs.UC_X86_REG_EDX) or PAGE_SIZE
+                alloc_size = ((int(req_size) + PAGE_SIZE - 1) // PAGE_SIZE) * PAGE_SIZE
+                alloc_size = min(max(alloc_size, PAGE_SIZE), 4 * 1024 * 1024)
+                alloc_addr = win_heap_cursor[0]
+                uc.mem_map(alloc_addr, alloc_size, PERM_READ | PERM_WRITE | PERM_EXEC)
+                win_heap_cursor[0] += alloc_size + PAGE_SIZE
+                ret_val = alloc_addr
+            elif api == 'VirtualProtect':
+                ret_val = 1
+            uc.reg_write(result_reg, ret_val)
+            win_api_calls.append({'api': api, 'ea': hex(address), 'returnValue': hex(ret_val)})
+        mu.hook_add(UC_HOOK_CODE, on_win_stub, begin=_WIN_STUB_BASE, end=_WIN_STUB_BASE + PAGE_SIZE - 1)
+        win_env_info = {
+            'tebBase': hex(_WIN_TEB_BASE),
+            'pebBase': hex(_WIN_PEB_BASE),
+            'beingDebugged': 0,
+            'ntGlobalFlag': 0,
+            'apiStubs': {k: hex(_WIN_STUB_BASE + v) for k, v in _WIN_API_OFFSETS.items()},
+        }
     state = {'instructions': 0, 'fault': None, 'last_address': None, 'last_size': 0, 'system': None}
     def trace(uc, address, size, _):
         state['instructions'] += 1
@@ -216,7 +291,10 @@ def emulate_image(image, params):
             'return_value': hex(mu.reg_read(result_reg)), 'ip': hex(ip), 'instructions': state['instructions'],
             'elapsedMs': int((time.monotonic() - started) * 1000),
             'registers': {name: hex(mu.reg_read(register(name))) for name in allowed_regs},
-            'memory': result_memory, **traced, 'fault': state['fault'], 'systemInstruction': state['system'], 'error': error, 'zeroFilledBytes': zero_filled,
-            'protectionMode': 'engine-page-permissions-with-unknown-rwx' if image.unknown_permission_regions else 'engine-page-permissions',
+            'memory': result_memory, **traced,
+            **({'windowsEnv': {**win_env_info, 'apiCalls': win_api_calls}} if win_env_info is not None else {}),
+            **({'allowSmc': True} if allow_smc else {}),
+            'fault': state['fault'], 'systemInstruction': state['system'], 'error': error, 'zeroFilledBytes': zero_filled,
+            'protectionMode': 'smc-rwx-enabled' if allow_smc else ('engine-page-permissions-with-unknown-rwx' if image.unknown_permission_regions else 'engine-page-permissions'),
             'unknownPermissionRegions': image.unknown_permission_regions, 'unknownPermissionPages': image.unknown_permission_pages,
             'pagePermissionMerges': image.page_permission_merges, 'pageSize': PAGE_SIZE, 'limitations': limitations}

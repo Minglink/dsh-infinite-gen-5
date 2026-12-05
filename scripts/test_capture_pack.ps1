@@ -56,13 +56,13 @@ try {
     Put (Join-Path $fixtureRoot 'optional-invalid\mergen\manifest.json') '{"files":[]}'
     Expect-Failure { Assert-IG5RuntimeExtensions (Join-Path $fixtureRoot 'optional-invalid') } 'manifest pin mismatch'
     Pass 'optional runtimes cannot replace fixed manifests with self-authenticated inventories'
-    foreach ($pair in @(@('1.0.0','1.0.0'), @('1.1.0','1.1.0'), @('1.0.0','1.1.0'), @('1.0.0','1.2.0'), @('1.2.0','1.2.0'), @('1.0.0','1.3.0'), @('1.3.0','1.3.0'), @('1.4.0','1.4.0'))) {
+    foreach ($pair in @(@('1.0.0','1.0.0'), @('1.1.0','1.1.0'), @('1.0.0','1.1.0'), @('1.0.0','1.2.0'), @('1.2.0','1.2.0'), @('1.0.0','1.3.0'), @('1.3.0','1.3.0'), @('1.4.0','1.4.0'), @('1.5.0','1.5.0'), @('1.4.0','1.5.0'), @('1.0.0','1.5.0'))) {
         Check (Test-IG5RuntimeVersion $pair[0] $pair[1]) "Expected asset $($pair[0]) to support plugin $($pair[1])"
     }
-    foreach ($pair in @(@('0.9.0','1.1.0'), @('1.2.0','1.1.0'), @('1.1.0','1.0.0'), @('1.0.0','0.9.0'), @('1.1.0','1.2.0'), @('1.0.0','1.2.1'), @('1.0.0','1.1.1'), @('1.0.0','1.1.0-beta.1'), @('1.0.0','1.4.0'), @('','1.1.0'), @('1.0.0 ','1.1.0'))) {
+    foreach ($pair in @(@('0.9.0','1.1.0'), @('1.2.0','1.1.0'), @('1.1.0','1.0.0'), @('1.0.0','0.9.0'), @('1.1.0','1.2.0'), @('1.0.0','1.2.1'), @('1.0.0','1.1.1'), @('1.0.0','1.1.0-beta.1'), @('1.0.0','1.4.0'), @('1.5.0','1.4.0'), @('','1.1.0'), @('1.0.0 ','1.1.0'))) {
         Check (-not (Test-IG5RuntimeVersion $pair[0] $pair[1])) "Unexpected version reuse: $($pair[0]) -> $($pair[1])"
     }
-    Pass 'native runtime reuse is exact 1.0.0 -> 1.1.0/1.2.0/1.3.0 only, with normal exact-version matches including 1.4.0'
+    Pass 'native runtime reuse supports 1.0.0 -> 1.1.0/1.2.0/1.3.0/1.5.0 and 1.4.0 -> 1.5.0 slim donor reuse'
 
     $descriptorFile = Join-Path $sourceRoot 'scripts\distribution.json'
     $descriptorHash = Get-IG5Hash $descriptorFile

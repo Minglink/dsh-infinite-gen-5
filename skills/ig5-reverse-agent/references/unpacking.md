@@ -28,3 +28,9 @@
 复验必须针对本次产物：核对摘要，静态重新装载并检查目标地址/引用；在允许执行的自产验收范围内，才进行隔离运行和对照。装载失败返回具体阶段，运行失败保留真实事件和清理状态，不反复重试同一命令。未知/未支持项继续进入 Goal 的下一步，不能从报告删除。
 
 外部项目的适用边界与来源要求见 [research-evaluation.md](research-evaluation.md)；VM 状态恢复见 [handler-semantics.md](handler-semantics.md)。
+
+## 强保护（VMP / SP）与移动端动态执行通道
+- **反调试分级**：Windows x64 遇到 VMP 3.9.5+ 或 Safengine/Shielden (SP) 时，优先用 `ig5_dbg op=start backend=x64dbg anti_debug_profile="scyllahide-vmp-sp"`（自动启用全套 PEB/`NtQuery*`/时序/`DLLStealth`/`BreakOnTLS=1` 并规避 `NtQueryObjectHook` 反查）；若目标存在内核检测，在隔离客体 VM 内配合 `TitanHideOptions FFFFFFF7`（L2）或 `adapters/hyperdbg/adapter.py` VT-x/EPT 隐形钩子（L3）。
+- **OEP 定位、异常透传与大内存 Dump**：用 `ig5_dbg op=bpt kind="memory" access="execute"` 设页执行断点抓 OEP；遇到 SEH/VEH 异常驱动控制流时用 `op=cont exception_disposition="unhandled"`（`erun`）透传给目标异常处理链；到达解密完成点后用 `op=dump_mem`（最高 64 MiB，自动生成按运行时虚拟布局重对齐的 `-rebuilt.bin`）导出供 Ghidra 重开分析。
+- **高速轨迹与自动 VM IR 提升**：长轨迹用 `op=trace fast_trace=true`（最高 50,000 步紧凑 `.ig5trace`，自动跳过系统 DLL），再经 `source/vm_trace_lifter.js` 切分 Handler 并提升至 `ig5-vm-ir-v1`；局部脱壳仿真可在 `ig5_emulate` 启用 `windows_env=true` 与 `allow_smc=true`（支持 TEB/PEB + 基础 WinAPI 桩 + 1 MiB 单段写入追踪）。
+- **移动端双层虚拟机**：先调 `ig5_app_observe action="android_probe"` 同时查看 `unidbg`（复用随包 JDK 21）与 `vmBackends`（AVD / ReDroid / 本机回环模拟器）；纯 `.so`/JNI 优先走 `action="android_unidbg_run"`，完整 APK 动调走 `action="android_vm_start"` → `android_session_start`。

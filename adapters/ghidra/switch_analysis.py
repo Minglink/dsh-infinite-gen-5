@@ -243,3 +243,271 @@ def repair_switch(worker, params):
                 'undoScope': 'worker native session undo; expires at save/close'}
 
     return worker.commit('switch_repair', params, write)
+
+
+def _node_width(node):
+    if not isinstance(node, dict):
+        return None
+    size = node.get('size')
+    return size * 8 if isinstance(size, int) and not isinstance(size, bool) and 1 <= size <= 8 else None
+
+
+def _node_key(node):
+    if not isinstance(node, dict) or node.get('kind') == 'constant' or not _node_width(node):
+        return None
+    identity = node.get('id')
+    if isinstance(identity, bool) or not isinstance(identity, int) or identity < 0:
+        return None
+    return identity, node.get('space'), node['size']
+
+
+def _const_int(node):
+    width = _node_width(node)
+    if not width or node.get('kind') != 'constant' or node.get('valueComplete') is False or node.get('offsetOnly'):
+        return None
+    value = node.get('value')
+    if not isinstance(value, str) or not value.lower().startswith('0x'):
+        return None
+    try:
+        number = int(value, 16)
+    except ValueError:
+        return None
+    return number if 0 <= number < (1 << width) else None
+
+
+def _signed_int(value, bits):
+    return value - (1 << bits) if value & (1 << (bits - 1)) else value
+
+
+def _fmt_signed_hex(value):
+    return '-0x%x' % (-value) if value < 0 else '0x%x' % value
+
+
+def _compact_node(node):
+    if not isinstance(node, dict):
+        return None
+    row = {'kind': node.get('kind'), 'space': node.get('space'),
+           'size': node.get('size'), 'widthBits': _node_width(node)}
+    if node.get('kind') == 'constant':
+        c = _const_int(node)
+        row['value'] = hex(c) if c is not None else node.get('value')
+    else:
+        row['id'] = node.get('id')
+        row['offset'] = node.get('offset')
+    return row
+
+
+def _unwrap_node(defs, node, max_depth=12):
+    cur, sign_ext, zero_ext, trunc_slice, truncated = node, False, False, False, False
+    seen = set()
+    for _ in range(max_depth):
+        k = _node_key(cur)
+        if k is None or k in seen:
+            break
+        seen.add(k)
+        op = defs.get(k)
+        if not op or op.get('inputsTruncated') or op.get('outputOmitted'):
+            break
+        args, code = op.get('inputs', []), op.get('mnemonic')
+        if code == 'COPY' and len(args) == 1 and _node_width(args[0]) == _node_width(cur):
+            cur = args[0]
+        elif code == 'INT_ZEXT' and len(args) == 1 and _node_width(args[0]):
+            zero_ext, cur = True, args[0]
+        elif code == 'INT_SEXT' and len(args) == 1 and _node_width(args[0]):
+            sign_ext, cur = True, args[0]
+        elif code == 'SUBPIECE' and len(args) == 2 and _const_int(args[1]) == 0 and _node_width(args[0]):
+            trunc_slice, cur = True, args[0]
+        else:
+            return cur, sign_ext, zero_ext, trunc_slice, truncated
+    if _node_key(cur) in defs:
+        truncated = True
+    return cur, sign_ext, zero_ext, trunc_slice, truncated
+
+
+def _match_scaled(defs, node, max_depth):
+    cur = _unwrap_node(defs, node, max_depth)[0]
+    op = defs.get(_node_key(cur))
+    if not op or op.get('inputsTruncated') or op.get('outputOmitted'):
+        return cur, 1, False
+    args, code = op.get('inputs', []), op.get('mnemonic')
+    if code == 'INT_MULT' and len(args) == 2:
+        c0, c1 = _const_int(args[0]), _const_int(args[1])
+        if c0 is not None and 0 < c0 <= 65536 and c1 is None:
+            return _unwrap_node(defs, args[1], max_depth)[0], c0, True
+        if c1 is not None and 0 < c1 <= 65536 and c0 is None:
+            return _unwrap_node(defs, args[0], max_depth)[0], c1, True
+    if code == 'INT_LEFT' and len(args) == 2:
+        shift = _const_int(args[1])
+        if shift is not None and 0 <= shift <= 16:
+            return _unwrap_node(defs, args[0], max_depth)[0], 1 << shift, True
+    return cur, 1, False
+
+
+def decompose_indexed_slot_pcode(defs, address_node, max_depth=16):
+    """Decompose a Ghidra p-code address expression into base + index*scale + offset."""
+    max_depth = max(1, min(int(max_depth), 16))
+    if not isinstance(address_node, dict):
+        return {'valid': False, 'rawAddress': None, 'base': None, 'index': None,
+                'scale': 1, 'offset': '0x0', 'isIndexed': False, 'truncated': False}
+    offset, truncated, terms, expanded = 0, False, [], set()
+    stack = [(address_node, 1, 0)]
+    while stack:
+        node, sign, depth = stack.pop()
+        if not isinstance(node, dict):
+            continue
+        c = _const_int(node)
+        if c is not None:
+            offset += sign * _signed_int(c, _node_width(node) or 64)
+            continue
+        cur, _, _, _, cut = _unwrap_node(defs, node, max(1, max_depth - depth))
+        truncated |= cut
+        c_after = _const_int(cur)
+        if c_after is not None:
+            offset += sign * _signed_int(c_after, _node_width(cur) or 64)
+            continue
+        k = _node_key(cur)
+        op = defs.get(k) if k is not None else None
+        if depth < max_depth and k is not None and op and k not in expanded and not op.get('inputsTruncated') and not op.get('outputOmitted'):
+            args, code = op.get('inputs', []), op.get('mnemonic')
+            if code in ('INT_ADD', 'PTRSUB') and len(args) == 2:
+                expanded.add(k)
+                stack.append((args[1], sign, depth + 1))
+                stack.append((args[0], sign, depth + 1))
+                continue
+            if code == 'INT_SUB' and len(args) == 2:
+                expanded.add(k)
+                stack.append((args[1], -sign, depth + 1))
+                stack.append((args[0], sign, depth + 1))
+                continue
+            if code == 'PTRADD' and len(args) == 3:
+                elem = _const_int(args[2])
+                if elem is not None and 0 < elem <= 65536:
+                    expanded.add(k)
+                    terms.append((_unwrap_node(defs, args[1], max_depth)[0], sign, elem, True))
+                    stack.append((args[0], sign, depth + 1))
+                    continue
+        elif depth >= max_depth and op and op.get('mnemonic') in ('INT_ADD', 'INT_SUB', 'PTRADD', 'PTRSUB'):
+            truncated = True
+        idx_node, scale, scaled = _match_scaled(defs, cur, max_depth)
+        terms.append((idx_node, sign, scale, scaled))
+    if not terms:
+        return {'valid': True, 'rawAddress': _compact_node(address_node),
+                'base': {'kind': 'constant', 'space': 'const', 'size': address_node.get('size', 8),
+                         'widthBits': _node_width(address_node) or 64, 'value': _fmt_signed_hex(offset)},
+                'index': None, 'scale': 1, 'offset': '0x0', 'isIndexed': False, 'truncated': truncated}
+    if len(terms) == 1:
+        base_term, index_term = terms[0], None
+    else:
+        scaled_indices = [i for i, t in enumerate(terms) if t[3]]
+        if scaled_indices:
+            idx_pos = scaled_indices[0]
+            index_term = terms[idx_pos]
+            base_term = next((t for i, t in enumerate(terms) if i != idx_pos), None)
+        else:
+            reg_pos = next((i for i, t in enumerate(terms) if isinstance(t[0], dict) and t[0].get('kind') in ('register', 'stack')), 0)
+            base_term = terms[reg_pos]
+            index_term = next((t for i, t in enumerate(terms) if i != reg_pos), None)
+    return {'valid': base_term is not None, 'rawAddress': _compact_node(address_node),
+            'base': _compact_node(base_term[0]) if base_term else None,
+            'index': _compact_node(index_term[0]) if index_term else None,
+            'scale': (index_term[1] * index_term[2]) if index_term else 1,
+            'offset': _fmt_signed_hex(offset), 'isIndexed': index_term is not None,
+            'extraTerms': max(0, len(terms) - (2 if index_term else 1)), 'truncated': truncated}
+
+
+def summarize_case_effects_pcode(graph, block_ids=None, max_depth=16, max_items=256):
+    """Pure read-only Ghidra p-code case effect summary (mirrors source/vm_effect_summary.js)."""
+    if not isinstance(graph, dict) or graph.get('representation') != 'Ghidra p-code' or not isinstance(graph.get('blocks'), list):
+        raise ValueError('Bounded Ghidra p-code graph required')
+    if len(graph['blocks']) > 128:
+        raise ValueError('Graph exceeds 128 blocks')
+    blocks, defs, total_ops = {}, {}, 0
+    for blk in graph['blocks']:
+        blocks[blk['id']] = blk
+        for op in blk.get('instructions', []):
+            total_ops += 1
+            if total_ops > 2048:
+                raise ValueError('Graph exceeds 2048 operations')
+            k = _node_key(op.get('output'))
+            if k is not None:
+                if k in defs:
+                    raise ValueError('Duplicate SSA definition in p-code graph')
+                defs[k] = op
+    selected = list(dict.fromkeys(block_ids)) if block_ids is not None else list(blocks.keys())
+    present = [bid for bid in selected if bid in blocks]
+    missing = [bid for bid in selected if bid not in blocks]
+    stores, loads, reg_writes, calls, branches, returns, indirects = [], [], [], [], [], [], []
+    truncated = False
+    cap = max(1, min(int(max_items), 256))
+
+    def add(bucket, item):
+        nonlocal truncated
+        if len(bucket) < cap:
+            bucket.append(item)
+        else:
+            truncated = True
+
+    def expr_root(node):
+        if not isinstance(node, dict):
+            return {'raw': None, 'coreOpcode': 'UNKNOWN', 'resultBits': None, 'operands': [], 'loadSlot': None}
+        cur, s_ext, z_ext, t_slice, _ = _unwrap_node(defs, node, min(max_depth, 12))
+        op = defs.get(_node_key(cur))
+        if not op:
+            return {'raw': _compact_node(node), 'coreNode': _compact_node(cur),
+                    'coreOpcode': 'CONST' if cur.get('kind') == 'constant' else 'LEAF',
+                    'resultBits': _node_width(node), 'signExtended': s_ext,
+                    'zeroExtended': z_ext, 'truncatedSlice': t_slice, 'operands': [], 'loadSlot': None}
+        args = op.get('inputs', [])
+        load_slot = decompose_indexed_slot_pcode(defs, args[1], max_depth) if op.get('mnemonic') == 'LOAD' and len(args) >= 2 else None
+        operands = []
+        for arg in args[:4]:
+            au = _unwrap_node(defs, arg, 6)[0]
+            aop = defs.get(_node_key(au))
+            a_load = decompose_indexed_slot_pcode(defs, aop['inputs'][1], max_depth) if aop and aop.get('mnemonic') == 'LOAD' and len(aop.get('inputs', [])) >= 2 else None
+            operands.append({'node': _compact_node(au), 'fromOpcode': aop.get('mnemonic') if aop else None, 'loadSlot': a_load})
+        return {'raw': _compact_node(node), 'coreNode': _compact_node(cur), 'coreOpcode': op.get('mnemonic'),
+                'resultBits': _node_width(node), 'signExtended': s_ext, 'zeroExtended': z_ext,
+                'truncatedSlice': t_slice, 'operands': operands, 'loadSlot': load_slot}
+
+    for bid in present:
+        blk = blocks[bid]
+        for op in blk.get('instructions', []):
+            code, args = op.get('mnemonic'), op.get('inputs', [])
+            if code == 'STORE' and len(args) >= 3:
+                add(stores, {'block': bid, 'instruction': op.get('index'), 'ea': op.get('ea'),
+                             'widthBits': _node_width(args[2]),
+                             'slot': decompose_indexed_slot_pcode(defs, args[1], max_depth),
+                             'valueSummary': expr_root(args[2])})
+            elif code == 'LOAD' and len(args) >= 2:
+                add(loads, {'block': bid, 'instruction': op.get('index'), 'ea': op.get('ea'),
+                            'widthBits': _node_width(op.get('output')), 'output': _compact_node(op.get('output')),
+                            'slot': decompose_indexed_slot_pcode(defs, args[1], max_depth)})
+            elif code in ('CALL', 'CALLIND'):
+                add(calls, {'block': bid, 'instruction': op.get('index'), 'ea': op.get('ea'),
+                            'opcode': code, 'target': expr_root(args[0]) if args else None,
+                            'argCount': max(0, len(args) - 1), 'output': _compact_node(op.get('output'))})
+            elif code == 'CBRANCH' and len(args) >= 2:
+                add(branches, {'block': bid, 'instruction': op.get('index'), 'ea': op.get('ea'),
+                               'trueSuccessor': blk.get('trueSuccessor'), 'falseSuccessor': blk.get('falseSuccessor'),
+                               'condition': expr_root(args[1])})
+            elif code == 'RETURN':
+                add(returns, {'block': bid, 'instruction': op.get('index'), 'ea': op.get('ea'),
+                              'returnValues': [expr_root(a) for a in args[1:4]]})
+            elif code == 'BRANCHIND':
+                add(indirects, {'block': bid, 'instruction': op.get('index'), 'ea': op.get('ea'),
+                                'target': expr_root(args[0]) if args else None})
+            out = op.get('output')
+            if isinstance(out, dict) and out.get('kind') == 'register' and code != 'MULTIEQUAL':
+                add(reg_writes, {'block': bid, 'instruction': op.get('index'), 'ea': op.get('ea'),
+                                 'opcode': code, 'output': _compact_node(out), 'valueSummary': expr_root(out)})
+
+    return {'schema': 'ig5-case-effect-summary-v1', 'version': '20261121-effect-summary-1',
+            'blocks': present, 'missingBlocks': missing, 'stores': stores, 'loads': loads,
+            'registerWrites': reg_writes, 'calls': calls, 'condBranches': branches,
+            'returns': returns, 'indirectBranches': indirects,
+            'counts': {'blocks': len(present), 'stores': len(stores), 'loads': len(loads),
+                       'registerWrites': len(reg_writes), 'calls': len(calls),
+                       'condBranches': len(branches), 'returns': len(returns),
+                       'indirectBranches': len(indirects)},
+            'truncated': truncated, 'wholeFunctionRecovered': False,
+            'handlerSemanticsProved': False, 'nativeTargetExecuted': False, 'databaseModified': False}

@@ -70,12 +70,15 @@ def analyze_local(analyzer, key_of, width_of, constant_of, known):
             return (all(n is not None and key_of(n) is not None for n in a + b)
                     and sorted((semantic_key(n) for n in a), key=str) == sorted((semantic_key(n) for n in b), key=str))
 
-        def double_and(node):
+        def double_of(node, inner_opcode):
             args = definition(node, 'INT_MULT')
             if args:
                 for value, inner in (args, list(reversed(args))):
                     if constant_of(value) == 2:
-                        return definition(inner, 'INT_AND')
+                        return definition(inner, inner_opcode)
+            shift_args = definition(node, 'INT_LEFT')
+            if shift_args and constant_of(shift_args[1]) == 1:
+                return definition(shift_args[0], inner_opcode)
             return None
 
         operation = analyzer.definitions.get(key_of(root))
@@ -89,10 +92,13 @@ def analyze_local(analyzer, key_of, width_of, constant_of, known):
                     ('INT_SUB', 'INT_ADD', 'double-and', 'INT_XOR', 4),
                     ('INT_ADD', 'INT_OR', 'INT_AND', 'INT_ADD', 3),
                     ('INT_SUB', 'INT_OR', 'INT_AND', 'INT_XOR', 3),
-                    ('INT_ADD', 'INT_XOR', 'INT_AND', 'INT_OR', 3)):
+                    ('INT_ADD', 'INT_XOR', 'INT_AND', 'INT_OR', 3),
+                    ('INT_SUB', 'double-or', 'INT_XOR', 'INT_ADD', 4),
+                    ('INT_SUB', 'INT_ADD', 'INT_OR', 'INT_AND', 3),
+                    ('INT_SUB', 'INT_OR', 'INT_XOR', 'INT_AND', 3)):
                 if opcode != outer: continue
-                a = definition(left, first)
-                b = double_and(right) if second == 'double-and' else definition(right, second)
+                a = double_of(left, 'INT_OR') if first == 'double-or' else definition(left, first)
+                b = double_of(right, 'INT_AND') if second == 'double-and' else definition(right, second)
                 if same_pair(a, b):
                     return {'width': width, 'replacement': {'opcode': result, 'inputs': a},
                             'operationsBefore': count, 'operationsAfter': 1,

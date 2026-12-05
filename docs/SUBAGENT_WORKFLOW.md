@@ -1,8 +1,10 @@
 # DSH 子代理协作
 
-## 2026-10-20 受控交接与预算
+## 受控交接与调用额度策略（默认无限额度）
 
-先单独调用 `ig5_profile collaboration={action:"start",max_calls:20}` 开启当前 DSH 根会话及全部后代的共享 IG5 调用上限。父、子、孙代理的 profile/open/evidence、配置切换、失败的已分发调用均计数；超额在执行前拒绝。`collaboration={action:"status"}` 为免计数控制面查询，耗尽后仍可查账。额度持久化，不能通过重复 start 或重载放大；这是该根会话的固定试验额度，新试验应使用新会话。未显式 start 时不启用预算；不是从提示词自动抽取数字，不计 tokens、非 IG5 工具或外部 provider 的执行。
+- **默认无限调用额度（Unlimited）**：日常逆向分析与多智能体（父/子代理）协作**默认不设任何工具调用次数上限（`budget.active = false`）**。**严禁模型自行调用 `collaboration={action:"start",max_calls:20}` 等固定小额度上限！** 派发子代理（`handoff → claim → evidence → submit → review`）无需开启调用上限即可直接运行。
+- **可选基准测试上限（仅限用户明确指定数字上限时启用）**：仅当人类用户在提示词中明确要求限定总调用次数（如受控评测）时，根会话才可单独调用 `ig5_profile collaboration={action:"start",max_calls:<用户指定的数字>}`（支持 `1..100000`）。`collaboration={action:"status"}` 为免计数控制面查询。
+- **一键解除或扩容额度（无需新开会话）**：若历史会话因旧示例被误设了调用上限（如 20 次耗尽触发 `IG5_SHARED_BUDGET_EXHAUSTED`），**无需新开会话**——用户可在直接对话回合执行 `/ig5 quota unlimited`（或调用 `ig5_profile collaboration={action:"clear"}` / `{action:"extend",max_calls:5000}`），也可在 **IG5 逆向工作台顶部点击「🔓 一键解除额度限制」** 立即恢复无限调用。
 
 新 DSH 会话中的 handoff 返回 `mode=tracked` 和 `handoffId`。父代理应把返回包及这个 ID 交给实际 DSH 原生子代理；插件仍不代派工。
 

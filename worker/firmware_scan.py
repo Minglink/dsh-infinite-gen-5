@@ -628,6 +628,10 @@ def scan_firmware(path, *, extract_to=None, limits=None, deadline_seconds=300, s
         digest = src.sha256()
         try:
             components = scan_blob(src, ctx, 0, '', extract_to)
+            from container_unpack import scan_app_containers
+            app_components = scan_app_containers(src, ctx, os.path.join(extract_to, 'app_bundle') if extract_to else None)
+            if app_components:
+                components.extend(app_components)
         except FirmwareError as error:
             if error.code != 'DEADLINE':
                 raise

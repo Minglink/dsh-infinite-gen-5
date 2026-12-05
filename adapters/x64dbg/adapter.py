@@ -30,9 +30,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from runtime_policy import read_block, component_key, assert_launch_permitted, record_block, RuntimePolicyBlocked
 
 OPS = ["load", "start", "bpt", "unbpt", "regs", "setreg", "step", "stepover",
-       "cont", "suspend", "readmem", "writemem", "stop", "state", "event", "modules", "trace", "threads", "callstack",
+       "cont", "suspend", "readmem", "writemem", "dump_mem", "stop", "state", "event", "modules", "trace", "threads", "callstack",
        "apitrace"]
-CAPABILITIES = ["doctor", "open", "close", "dbg", *["dbg." + op for op in OPS], "dbg.hardware_breakpoint", "dbg.record_trace", "dbg.record_events", "dbg.api_trace", "cancel"]
+CAPABILITIES = ["doctor", "open", "close", "dbg", *["dbg." + op for op in OPS], "dbg.hardware_breakpoint", "dbg.memory_breakpoint", "dbg.anti_debug_profiles", "dbg.record_trace", "dbg.record_events", "dbg.api_trace", "cancel"]
 EVENT_NAMES = {"EVENT_BREAKPOINT": "breakpoint", "EVENT_SYSTEMBREAKPOINT": "system-breakpoint",
                "EVENT_STEPPED": "step", "EVENT_PAUSE_DEBUG": "paused", "EVENT_RESUME_DEBUG": "running",
                "EVENT_EXCEPTION": "exception", "EVENT_CREATE_PROCESS": "process-started",
@@ -309,7 +309,7 @@ class Adapter:
         self.pending_history_gap = False
         self.gap_serial = 0
         self.pid = self.tid = None
-        self.events = collections.deque(maxlen=256)
+        self.events = collections.deque(maxlen=4096)
         self.event_lock = threading.Lock()
         self.cancel = threading.Event()
         self.deadline = None
@@ -575,7 +575,7 @@ class Adapter:
         if self.state()["state"] != "suspended":
             raise RpcError("ESTATE", "operation requires a suspended process")
 
-    def launch(self):
+    def launch(self, break_on_tls=False):
         if self.client:
             return
         if self.proc is not None and self.proc.poll() is None:
@@ -601,7 +601,8 @@ class Adapter:
         user_dir.mkdir(parents=True)
         # The pinned headless host supports -userdir. Explicit local mode prevents
         # a user-edited automate remote setting from opening a network listener.
-        (user_dir / "headless.ini").write_text("[Engine]\nNoConsoleWindow=1\n[Events]\nSystemBreakpoint=1\nEntryBreakpoint=1\nTlsCallbacks=0\n[XAutomate]\nMode=local\n", encoding="utf-8")
+        tls_flag = 1 if break_on_tls else 0
+        (user_dir / "headless.ini").write_text(f"[Engine]\nNoConsoleWindow=1\n[Events]\nSystemBreakpoint=1\nEntryBreakpoint=1\nTlsCallbacks={tls_flag}\n[XAutomate]\nMode=local\n", encoding="utf-8")
         self.log = (user_dir / "debugger.log").open("ab", buffering=0)
         startup = subprocess.STARTUPINFO() if os.name == "nt" else None
         if startup:
@@ -909,10 +910,131 @@ class Adapter:
             return True
         finally: kernel.CloseHandle(handle)
 
+    def dump_owned_memory(self, ea, size, pe_rebuild=False):
+        """High-speed chunked memory dump (up to 64 MiB) of a paused, job-verified debuggee."""
+        if os.name != 'nt':
+            raise RpcError('ENOTSUPPORTED', 'Large memory dump requires Windows')
+        if not 1 <= size <= 64 * 1024 * 1024:
+            raise ValueError('dump_mem size must be 1..67108864 bytes (64 MiB)')
+        before = self.state()
+        if not self.job or not self.job.handle or before['state'] != 'suspended' or not before.get('pid'):
+            raise RpcError('ESTATE', 'dump_mem requires a paused owned debuggee')
+        from ctypes import wintypes as w
+        kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+        kernel.OpenProcess.argtypes = [w.DWORD, w.BOOL, w.DWORD]; kernel.OpenProcess.restype = w.HANDLE
+        kernel.CloseHandle.argtypes = [w.HANDLE]
+        kernel.IsProcessInJob.argtypes = [w.HANDLE, w.HANDLE, ctypes.POINTER(w.BOOL)]; kernel.IsProcessInJob.restype = w.BOOL
+        kernel.CheckRemoteDebuggerPresent.argtypes = [w.HANDLE, ctypes.POINTER(w.BOOL)]; kernel.CheckRemoteDebuggerPresent.restype = w.BOOL
+        kernel.ReadProcessMemory.argtypes = [w.HANDLE, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.POINTER(ctypes.c_size_t)]
+        kernel.ReadProcessMemory.restype = w.BOOL
+        # PROCESS_VM_READ (0x0010) | PROCESS_QUERY_INFORMATION (0x0400)
+        handle = kernel.OpenProcess(0x0410, False, before['pid'])
+        if not handle:
+            raise RpcError('EBACKEND', 'Could not open owned debuggee for memory dump', winError=ctypes.get_last_error())
+        try:
+            owned, debugged = w.BOOL(), w.BOOL()
+            if not kernel.IsProcessInJob(handle, self.job.handle, ctypes.byref(owned)) or not owned.value:
+                raise RpcError('ESTATE', 'dump_mem target is outside the owned debugger cleanup job')
+            if not kernel.CheckRemoteDebuggerPresent(handle, ctypes.byref(debugged)) or not debugged.value:
+                raise RpcError('ESTATE', 'dump_mem target is not currently debugged')
+            out = bytearray(size)
+            unreadable = []
+            bytes_read_total = 0
+            chunk_size = 4096
+            buf = (ctypes.c_ubyte * chunk_size)()
+            nread = ctypes.c_size_t(0)
+            for off in range(0, size, chunk_size):
+                self.check()
+                step = min(chunk_size, size - off)
+                if kernel.ReadProcessMemory(handle, ctypes.c_void_p(ea + off), buf, step, ctypes.byref(nread)) and nread.value > 0:
+                    got = int(nread.value)
+                    out[off:off + got] = bytes(buf[:got])
+                    bytes_read_total += got
+                    if got < step:
+                        unreadable.append({'offset': hex(off + got), 'size': step - got})
+                else:
+                    unreadable.append({'offset': hex(off), 'size': step})
+            after = self.state()
+            if any(after.get(k) != before.get(k) for k in ('state', 'pid', 'tid', 'runId', 'stopSeq', 'nativeRunEpoch')):
+                raise RpcError('ESTATE', 'Debugger pause changed during dump_mem')
+        finally:
+            kernel.CloseHandle(handle)
+        dump_dir = self.state_root / 'dumps'
+        dump_dir.mkdir(parents=True, exist_ok=True)
+        dump_id = uuid.uuid4().hex
+        raw_path = dump_dir / f'dump-{dump_id}.bin'
+        raw_bytes = bytes(out)
+        raw_path.write_bytes(raw_bytes)
+        result = {
+            'ok': bytes_read_total > 0,
+            'op': 'dump_mem',
+            'ea': hex(ea),
+            'bytesRequested': size,
+            'bytesRead': bytes_read_total,
+            'complete': bytes_read_total == size and not unreadable,
+            'unreadablePageCount': len(unreadable),
+            'unreadableRanges': unreadable[:64],
+            'dumpPath': str(raw_path),
+            'sha256': hashlib.sha256(raw_bytes).hexdigest(),
+            'context': self.context(ea),
+            **self.state(),
+        }
+        if pe_rebuild and len(raw_bytes) >= 0x200 and raw_bytes[:2] == b'MZ':
+            pe_off = struct.unpack_from('<I', raw_bytes, 0x3C)[0]
+            if 0 < pe_off <= len(raw_bytes) - 0x100 and raw_bytes[pe_off:pe_off + 4] == b'PE\0\0':
+                num_sections = struct.unpack_from('<H', raw_bytes, pe_off + 6)[0]
+                opt_size = struct.unpack_from('<H', raw_bytes, pe_off + 20)[0]
+                sec_table = pe_off + 24 + opt_size
+                if num_sections <= 96 and sec_table + num_sections * 40 <= len(raw_bytes):
+                    rebuilt = bytearray(raw_bytes)
+                    opt_off = pe_off + 24
+                    opt_magic = struct.unpack_from('<H', rebuilt, opt_off)[0] if opt_size >= 72 else 0
+                    rebuilt_entry_rva = None
+                    if opt_magic in (0x10B, 0x20B):
+                        # Rebase OptionalHeader.ImageBase to runtime dump address & clear DYNAMIC_BASE so ASLR pointers match Ghidra 1:1
+                        if opt_magic == 0x20B:
+                            struct.pack_into('<Q', rebuilt, opt_off + 24, ea)
+                        else:
+                            struct.pack_into('<I', rebuilt, opt_off + 28, ea & 0xFFFFFFFF)
+                        dll_ch = struct.unpack_from('<H', rebuilt, opt_off + 70)[0]
+                        struct.pack_into('<H', rebuilt, opt_off + 70, dll_ch & ~0x0040)
+                        try:
+                            cur_ip_str = result.get('ip') or (result.get('context') or {}).get('ip')
+                            if cur_ip_str:
+                                cur_ip = int(str(cur_ip_str), 16)
+                                if ea < cur_ip < ea + size:
+                                    rebuilt_entry_rva = cur_ip - ea
+                                    struct.pack_into('<I', rebuilt, opt_off + 16, rebuilt_entry_rva)
+                        except Exception:
+                            pass
+                    sections = []
+                    for i in range(num_sections):
+                        so = sec_table + i * 40
+                        sname = rebuilt[so:so + 8].split(b'\0', 1)[0].decode('ascii', errors='replace')
+                        vsize, vaddr, rsize, rptr = struct.unpack_from('<IIII', rebuilt, so + 8)
+                        # Unmap section headers to match runtime virtual layout (RVA == raw offset)
+                        new_size = max(vsize, rsize)
+                        struct.pack_into('<II', rebuilt, so + 16, new_size, vaddr)
+                        sections.append({'name': sname, 'virtualAddress': hex(vaddr), 'virtualSize': vsize, 'rawOffsetMappedToRva': hex(vaddr)})
+                    rebuilt_path = dump_dir / f'dump-{dump_id}-rebuilt.exe'
+                    rebuilt_bytes = bytes(rebuilt)
+                    rebuilt_path.write_bytes(rebuilt_bytes)
+                    # Also retain legacy .bin alias if any script checks -rebuilt.bin
+                    (dump_dir / f'dump-{dump_id}-rebuilt.bin').write_bytes(rebuilt_bytes)
+                    result['peRebuilt'] = True
+                    result['peRebuiltPath'] = str(rebuilt_path)
+                    result['peRebuiltImageBase'] = hex(ea)
+                    if rebuilt_entry_rva is not None:
+                        result['peRebuiltEntryRva'] = hex(rebuilt_entry_rva)
+                    result['peRebuiltSha256'] = hashlib.sha256(rebuilt_bytes).hexdigest()
+                    result['peSections'] = sections
+        return result
+
     def dbg(self, p):
         op = str(p.get("op", ""))
         anti_debug_profile = p.get('anti_debug_profile') or 'none'
-        if anti_debug_profile not in ('none', 'scyllahide-thread-context') or (anti_debug_profile != 'none' and op != 'start'):
+        valid_profiles = ('none', 'scyllahide-thread-context', 'scyllahide-standard', 'scyllahide-protector-stealth', 'scyllahide-vmp-sp')
+        if anti_debug_profile not in valid_profiles or (anti_debug_profile != 'none' and op != 'start'):
             raise ValueError('anti_debug_profile is a typed native-start-only choice')
         scylla_bundle = None
         if anti_debug_profile != 'none':
@@ -924,7 +1046,7 @@ class Adapter:
             from scylla_hide import load_bundle
             scylla_bundle = load_bundle()
         disposition = p.get('exception_disposition', 'preserve')
-        if disposition not in ('preserve', 'handled') or (disposition != 'preserve' and op != 'cont'):
+        if disposition not in ('preserve', 'handled', 'unhandled') or (disposition != 'preserve' and op != 'cont'):
             raise ValueError('exception_disposition is a typed cont-only choice')
         interrupt_method = p.get('interrupt_method', 'native-pause')
         if interrupt_method not in ('native-pause', 'break-process') or ('interrupt_method' in p and op != 'suspend'):
@@ -934,7 +1056,7 @@ class Adapter:
         if op not in OPS:
             raise ValueError("unsupported debug operation")
         if op == "load":
-            self.launch()
+            self.launch(break_on_tls=bool(p.get('break_on_tls') or anti_debug_profile == 'scyllahide-vmp-sp'))
             return {"ok": True, "op": op, "debugger": "x64dbg", "targetExecuted": False, **self.state()}
         if op == "state":
             context = self.context()
@@ -968,7 +1090,7 @@ class Adapter:
                 if self.client and self.target and target["bits"] != self.target["bits"]:
                     self.cleanup()
                 self.target = target
-            self.launch()
+            self.launch(break_on_tls=bool(p.get('break_on_tls') or anti_debug_profile == 'scyllahide-vmp-sp'))
             if self.state()["state"] != "no-task":
                 raise RpcError("ESTATE", "a debuggee is already active")
             self.run_id, self.stop_seq = uuid.uuid4().hex, 0
@@ -1003,23 +1125,35 @@ class Adapter:
                 try:
                     if not isinstance(self.client, NativeClient) or started_result.get('state') != 'suspended':
                         raise RpcError('ESTATE', 'ScyllaHide requires confirmed native startup pause')
-                    started_result['antiDebugEnvironment'] = apply_profile(self, scylla_bundle, RpcError)
+                    started_result['antiDebugEnvironment'] = apply_profile(self, scylla_bundle, RpcError, profile=anti_debug_profile)
                 except Exception:
                     self.cleanup()
                     raise
             return started_result
         if not self.client:
             raise RpcError("ESTATE", "debugger is not loaded")
-        if op in ("regs", "setreg", "bpt", "unbpt", "step", "stepover", "cont", "readmem", "writemem", "modules", "trace", "threads", "callstack", "apitrace"):
+        if op in ("regs", "setreg", "bpt", "unbpt", "step", "stepover", "cont", "readmem", "writemem", "dump_mem", "modules", "trace", "threads", "callstack", "apitrace"):
             self.require_pause()
             if self.pending_history_gap:
                 return {"op": op, **self.history_gap_result()}
+        if op == "dump_mem":
+            if p.get("ea") or p.get("rva"):
+                size = integer(p.get("size", 4096))
+                ea = self.address(p, size)
+            else:
+                ea = self.evaluate("mod.main()")
+                size = integer(p.get("size") or self.evaluate(f"mod.size({hex(ea)})"))
+            return self.dump_owned_memory(ea, size, pe_rebuild=bool(p.get("pe_rebuild", True)))
         if op in ("threads", "callstack"):
             name = "get_threads" if op == "threads" else "get_callstack"
             if not hasattr(self.client, name):
                 raise RpcError("ENOTSUPPORTED", "operation requires the IG5 native bridge")
             data = self.call(name)
             return {"ok": True, "op": op, **data, "native": True, "context": self.context(), **self.state()}
+        if op == 'trace' and p.get('fast_trace') is True:
+            sys.path.insert(0, str(Path(__file__).resolve().parent))
+            from fast_trace import record_fast
+            return record_fast(self, p)
         if op == 'trace' and p.get('record_trace') is True:
             sys.path.insert(0, str(Path(__file__).resolve().parent))
             from trace_recorder import record
@@ -1060,23 +1194,32 @@ class Adapter:
         if op in ("bpt", "unbpt"):
             kind, access = str(p.get("kind", "software")), str(p.get("access", "execute"))
             size = integer(p.get("size", 1))
-            if kind not in ("software", "hardware") or access not in ("execute", "write", "readwrite"):
+            if kind not in ("software", "hardware", "memory") or access not in ("execute", "write", "readwrite"):
                 raise ValueError("invalid breakpoint kind or access")
             if kind == "software" and (access != "execute" or size != 1):
                 raise ValueError("software breakpoints require execute access and size 1")
-            if size not in ((1, 2, 4, 8) if self.target["bits"] == 64 else (1, 2, 4)) or (access == "execute" and size != 1):
+            if kind == "hardware" and (size not in ((1, 2, 4, 8) if self.target["bits"] == 64 else (1, 2, 4)) or (access == "execute" and size != 1)):
                 raise ValueError("invalid hardware breakpoint size")
             ea = self.address(p, size)
-            if ea % size:
+            if kind == "hardware" and ea % size:
                 raise ValueError("hardware breakpoint address must be aligned to size")
             name = "set_breakpoint" if op == "bpt" else "clear_breakpoint"
             if isinstance(self.client, NativeClient):
-                result = self.call(name, ea, kind, access, size)
-                ok = bool(result.get("ok"))
-                detail = {"breakpoint": result}
+                try:
+                    result = self.call(name, ea, kind, access, size)
+                    ok = bool(result.get("ok"))
+                    detail = {"breakpoint": result}
+                except RpcError as err:
+                    if kind == "memory" and "invalid breakpoint kind" in str(err) and self.mode == "headless" and self.proc and self.proc.stdin:
+                        acc = "x" if access == "execute" else ("w" if access == "write" else "r")
+                        line = (f"bpm {hex(ea)}, 0, {acc}\n" if op == "bpt" else f"bpmc {hex(ea)}\n").encode("ascii")
+                        self.proc.stdin.write(line); self.proc.stdin.flush()
+                        ok, detail = True, {"breakpoint": {"ok": True, "kind": "memory", "ea": hex(ea), "transport": "owned-headless-stdin-bpm"}}
+                    else:
+                        raise
             else:
                 if kind != "software":
-                    raise RpcError("ENOTSUPPORTED", "hardware breakpoints require the IG5 native bridge")
+                    raise RpcError("ENOTSUPPORTED", f"{kind} breakpoints require the IG5 native bridge")
                 ok, detail = bool(self.call(name, ea)), {}
             return {"ok": ok, "op": op, "ea": hex(ea), "kind": kind, "access": access, "size": size, **detail, "context": self.context(ea), **self.state()}
         if op in ("readmem", "writemem"):
@@ -1131,7 +1274,7 @@ class Adapter:
         mark = self.event_seq
         command = {"step": "sti", "stepover": "sto", "cont": "run", "suspend": "pause", "stop": "stop"}.get(op)
         continued_exception = None
-        if disposition == 'handled':
+        if disposition in ('handled', 'unhandled'):
             if not isinstance(self.client, NativeClient):
                 raise RpcError('ENOTSUPPORTED', 'Explicit exception handling requires the owned native bridge')
             paused_context = self.context()
@@ -1146,7 +1289,8 @@ class Adapter:
             continued_exception = {'code': info.get('ExceptionCode'), 'ea': info.get('ExceptionAddress'),
                 'firstChance': info.get('dwFirstChance'), 'information': info.get('ExceptionInformation', []),
                 'runId': paused_context['runId'], 'stopSeq': paused_context['stopSeq'], 'threadId': paused_context['tid']}
-            command = 'serun'  # Native x64dbg: DBG_CONTINUE for this exception, then run.
+            # serun = DBG_CONTINUE (handled); erun = DBG_EXCEPTION_NOT_HANDLED (pass to target SEH/VEH).
+            command = 'serun' if disposition == 'handled' else 'erun'
         if op == "trace":
             count = integer(p.get("count", 100))
             if not 1 <= count <= 10000:
@@ -1163,7 +1307,7 @@ class Adapter:
             if self.mode != 'headless' or not self.proc or not self.proc.stdin or not self.job or not self.job.handle:
                 raise RpcError('ESTATE', 'Handled exception requires the owned headless command pipe')
             self.check()
-            self.proc.stdin.write(b'serun\n'); self.proc.stdin.flush()
+            self.proc.stdin.write((command + '\n').encode('ascii')); self.proc.stdin.flush()
             accepted = True
         else:
             accepted = self.interrupt_owned_debuggee() if op == 'suspend' and interrupt_method == 'break-process' else self.call('cmd_sync', command)
@@ -1171,8 +1315,8 @@ class Adapter:
             return {"ok": False, "op": op, "error": "debugger rejected operation", **self.state()}
         result = self.wait_state(mark, "no-task" if op == "stop" else "suspended")
         if continued_exception is not None:
-            result.update(exceptionDisposition='handled', continuedException=continued_exception,
-                exceptionContinuationTransport='owned-headless-stdin-fixed-serun')
+            result.update(exceptionDisposition=disposition, continuedException=continued_exception,
+                exceptionContinuationTransport=f'owned-headless-stdin-fixed-{command}')
         if op == 'suspend': result['interruptMethod'] = interrupt_method
         if op == "trace":
             result.update(maxSteps=count, traceCounter=self.evaluate("$tracecounter") if result["state"] != "no-task" else None, recording=False)

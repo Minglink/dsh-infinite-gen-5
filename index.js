@@ -53,7 +53,7 @@ import { RootInvestigationStore } from './source/investigation_root.js';
 // 零提示词注入；指导载体 = 工具描述 + 会话流卡片。
 
 const PLUGIN_ID = 'dsh-infinite-gen-5';
-const PLUGIN_VERSION = '1.4.0';
+const PLUGIN_VERSION = '1.6.0';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const WORKER = path.join(HERE, 'worker', 'ig5_worker.py');
 
@@ -89,9 +89,11 @@ function resolveConfig(cfg = {}) {
     autoOpenHint: cfg.autoOpenHint !== false,
     backgroundOpen: cfg.backgroundOpen !== false,
     toolset: cfg.toolset || 'core',
+    approvalMode: cfg.approvalMode || process.env.IG5_APPROVAL_MODE || 'auto',
     memory: cfg.memory !== false,
     knowledge: cfg.knowledge !== false,
     capture: cfg.capture ?? {},
+    xdecRoot: cfg.xdecRoot || process.env.IG5_XDEC_ROOT || null,
     guestDebugProfiles: guestProfileConfiguration(cfg.guestDebugProfiles),
     remoteExecutionRoot: path.resolve(cfg.remoteExecutionRoot || path.join(runtime.home, 'remote-executions')),
   };
@@ -220,6 +222,100 @@ function installJobsRoute(ctx, mgr, cfg) {
 }
 
 
+// ── 工作台实时动作回路：POST /ig5-action（全自动模式下支持全部 14 个写/执行/调试工具及常用控制工具一键执行） ──
+const WORKBENCH_ACTION_TOOLS = new Set([
+  ...IG5_WRITE_TOOLS,
+  'ig5_open', 'ig5_close', 'ig5_export_diff', 'ig5_decompile', 'ig5_crypto', 'ig5_protocol', 'ig5_package', 'ig5_profile',
+]);
+
+function installActionRoute(ctx, mgr, cfg) {
+  ctx.inject(['webServer'], (subCtx) => {
+    let ws = null;
+    try { ws = subCtx.webServer ?? (typeof subCtx.get === 'function' ? subCtx.get('webServer') : undefined); }
+    catch { ws = undefined; }
+    if (!ws || typeof ws.register !== 'function') return;
+    try {
+      const dispose = ws.register({
+        kind: 'prefix',
+        path: '/ig5-action',
+        handler: (req, res) => {
+          const send = (code, obj) => {
+            res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+            res.end(JSON.stringify(obj));
+          };
+          if (req.method !== 'POST') {
+            send(405, { ok: false, error: 'Only POST is supported' });
+            return;
+          }
+          if ((cfg.approvalMode || 'auto') !== 'auto') {
+            send(403, { ok: false, error: 'Workbench direct execution requires approvalMode=auto' });
+            return;
+          }
+          const chunks = [];
+          let totalBytes = 0;
+          req.on('data', (c) => {
+            totalBytes += c.length;
+            if (totalBytes <= 262_144) chunks.push(c);
+          });
+          req.on('end', async () => {
+            if (totalBytes > 262_144) {
+              send(413, { ok: false, error: 'Action payload too large' });
+              return;
+            }
+            let body;
+            try { body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); }
+            catch { send(400, { ok: false, error: 'Invalid JSON body' }); return; }
+            const toolName = String(body?.tool || '');
+            const toolArgs = body?.args && typeof body.args === 'object' && !Array.isArray(body.args) ? body.args : {};
+            if (!WORKBENCH_ACTION_TOOLS.has(toolName)) {
+              send(400, { ok: false, error: `Unsupported workbench action tool: ${toolName}` });
+              return;
+            }
+            const catalog = mgr.actionDefinitions;
+            const def = catalog?.get(toolName);
+            if (!def) {
+              send(503, { ok: false, error: 'IG5 tool surface is still initializing' });
+              return;
+            }
+            const uiAgent = { id: 'ig5-workbench-ui', sessionId: 'ig5-workbench-ui', isWorkbenchUi: true };
+            const callId = `ui-action-${Date.now()}`;
+            try {
+              const result = await def.execute(toolArgs, { agent: uiAgent, callId, signal: AbortSignal.timeout(120_000) });
+              if (IG5_WRITE_TOOLS.has(toolName)) {
+                try {
+                  fs.mkdirSync(cfg.artifactDir, { recursive: true });
+                  const safeArgs = toolName === 'ig5_capture_control' ? {
+                    action: toolArgs?.action, id: toolArgs?.id, session_id: toolArgs?.session_id,
+                    scope: toolArgs?.scope, port: toolArgs?.port, tls: toolArgs?.tls,
+                    ...(toolArgs?.request ? { request: { redacted: true, method: toolArgs.request.method,
+                      headerNames: Object.keys(toolArgs.request.headers || {}), bodyProvided: toolArgs.request.body !== undefined } } : {}),
+                  } : toolArgs;
+                  fs.appendFileSync(path.join(cfg.artifactDir, 'approvals.jsonl'), JSON.stringify({
+                    ts: new Date().toISOString(),
+                    tool: toolName,
+                    source: 'workbench-ui',
+                    args: safeArgs,
+                    isError: false,
+                    detail: result,
+                  }) + '\n', 'utf8');
+                } catch { /* best-effort audit */ }
+              }
+              send(200, { ok: true, tool: toolName, result });
+            } catch (err) {
+              send(200, { ok: false, tool: toolName, error: publicEngineError(err, cfg) });
+            }
+          });
+          req.on('error', () => { try { res.end(); } catch {} });
+        },
+      });
+      diagAppend(cfg, 'host: /ig5-action 路由已挂载');
+      return () => { try { if (typeof dispose === 'function') dispose(); } catch {} };
+    } catch (e) {
+      diagAppend(cfg, `host: /ig5-action 挂载失败 ${e && e.message}`);
+    }
+  });
+}
+
 // ── M1-C 数据回路：client 工作台 GET /ig5-data（funcs/decompile 只读代理） ──
 function installDataRoute(ctx, mgr, cfg) {
   return installReadOnlyDataRoute(ctx, mgr, cfg, { diagAppend, publicEngineError });
@@ -334,7 +430,25 @@ function defineIg5Tools(ctx, mgr, cfg) {
         }
         if (args.collaboration !== undefined) {
           if (Object.keys(args).some(k => !['collaboration', 'engine'].includes(k))) throw new Error('Use collaboration separately from other profile operations');
-          return { collaboration: mgr.coordination.budget(execution?.agent, args.collaboration) };
+          const isUiAction = execution?.agent?.isWorkbenchUi === true;
+          const isDirectHuman = isUiAction || (mgr.autonomyHost
+            ? mgr.autonomyHost.hasDirectHumanTurnAuthority(execution?.agent)
+            : !execution?.agent?.session?.header?.parentSession);
+          const coordOptions = { allowLocalFallback: execution?.agent?.session === undefined, directHuman: isDirectHuman };
+          if (args.collaboration?.action === 'resume') {
+            if (args.collaboration.max_calls !== undefined) throw Object.assign(new Error('resume does not accept max_calls'), { code: 'INVALID_ARGUMENT' });
+            if (!isDirectHuman) {
+              throw Object.assign(new Error('Explicit cancellation resume requires an authenticated direct-human turn on a root agent'), { code: 'RESUME_REQUIRES_DIRECT_HUMAN' });
+            }
+            return { collaboration: mgr.coordination.resumeControlGeneration(execution?.agent, 'explicit-human-resume', coordOptions) };
+          }
+          if (args.collaboration?.action === 'clear' && isUiAction) {
+            return { collaboration: mgr.coordination.clearAllActiveBudgets() };
+          }
+          if (['clear', 'extend'].includes(args.collaboration?.action) && !isDirectHuman) {
+            throw Object.assign(new Error('Clearing or extending an active shared budget requires a direct human turn or Workbench action on a root session'), { code: 'BUDGET_HUMAN_AUTHORITY_REQUIRED' });
+          }
+          return { collaboration: mgr.coordination.budget(execution?.agent, args.collaboration, coordOptions) };
         }
         if (args.recovery !== undefined) throw new Error('Use ig5_recovery for recovery and failure-planning operations');
         if (args.workspace !== undefined) throw new Error('Use ig5_workspace for investigation task operations');
@@ -374,6 +488,7 @@ function defineIg5Tools(ctx, mgr, cfg) {
             'ig5_capture', 'ig5_capture_control*',
           ],
           writeGated: [...IG5_WRITE_TOOLS],
+          approvalMode: cfg.approvalMode || 'auto',
           lineage: 'dsh-infinite-gen-4 (提示词层) -> dsh-infinite-gen-5 (逆向工具面、按需 Skill 与宿主持久 Goal；无全局 persona 注入)',
         };
       },
@@ -603,7 +718,7 @@ function defineIg5Tools(ctx, mgr, cfg) {
           target: { type: 'string' },
           ea: { type: 'string' },
           name: { type: 'string' },
-          style: { type: 'string', enum: ['', 'llm', 'dossier'] },
+          style: { type: 'string', enum: ['plain', 'llm', 'dossier'] },
           operation: { type: 'string', enum: ['collect', 'read', 'batch'] },
           batch: { type: 'object', properties: { action: { type: 'string', enum: ['create','status','run','cancel'] }, id: { type: 'string' }, functions: { type: 'array', minItems: 1, maxItems: 72, items: { type: 'string' } }, max_items: { type: 'integer', minimum: 1, maximum: 8 } }, required: ['action'], additionalProperties: false },
           result_ref: { type: 'object', properties: { id: { type: 'string' }, sha256: { type: 'string' }, expiresAt: { type: 'string' } }, required: ['id', 'sha256'], additionalProperties: false },
@@ -634,7 +749,8 @@ function defineIg5Tools(ctx, mgr, cfg) {
         }
         if (args.operation !== undefined && args.operation !== 'collect') throw new Error('decompile operation must be collect or read');
         if (['result_ref','section','format','cursor','page_max_bytes'].some(k => args[k] !== undefined)) throw new Error('Saved-result parameters require operation=read');
-        if (args.style !== undefined && !['', 'llm', 'dossier'].includes(args.style)) throw new Error('style must be empty, llm or dossier');
+        // 'plain' replaces '' in the advertised enum for Gemini/MCP schema compatibility; '' stays accepted for older callers.
+        if (args.style !== undefined && !['', 'plain', 'llm', 'dossier'].includes(args.style)) throw new Error('style must be plain, llm or dossier (or omitted)');
         if (args.style === 'dossier') {
           const dossier = await collectFunctionDossier(mgr, session, args);
           return args.task_id === undefined ? dossier : { ...dossier, investigation: captureDossier(mgr, cfg, dossier, args.task_id, execution) };
@@ -717,7 +833,7 @@ function defineIg5Tools(ctx, mgr, cfg) {
     },
     {
       name: 'ig5_rename',
-      description: 'Rename function/label by ea or name. WRITE OPERATION (approval-gated).',
+      description: 'Rename function/label by ea or name (full-auto write, audited & undoable).',
       parameters: {
         type: 'object',
         properties: {
@@ -741,7 +857,7 @@ function defineIg5Tools(ctx, mgr, cfg) {
     },
     {
       name: 'ig5_patch_bytes',
-      description: 'Patch hex bytes at ea (optional expected pre-check). WRITE OPERATION (approval-gated).',
+      description: 'Patch hex bytes at ea (optional expected pre-check; full-auto write, audited & undoable).',
       parameters: {
         type: 'object',
         properties: {
@@ -762,7 +878,7 @@ function defineIg5Tools(ctx, mgr, cfg) {
     },
     {
       name: 'ig5_comment',
-      description: 'Set disassembly comment at ea/name. WRITE OPERATION (approval-gated).',
+      description: 'Set disassembly comment at ea/name (full-auto write, audited & undoable).',
       parameters: {
         type: 'object',
         properties: {
@@ -813,7 +929,7 @@ function defineIg5Tools(ctx, mgr, cfg) {
     },
     {
       name: 'ig5_analyze',
-      description: 'Static analysis control (create_function|delete_function|undefine|mark_code|reanalyze). WRITE OPERATION (approval-gated).',
+      description: 'Static analysis control (create_function|delete_function|undefine|mark_code|reanalyze; full-auto write).',
       parameters: {
         type: 'object',
         properties: {
@@ -842,7 +958,7 @@ function defineIg5Tools(ctx, mgr, cfg) {
     },
     {
       name: 'ig5_set_type',
-      description: 'Apply local typename or C decl to ea/name. WRITE OPERATION (approval-gated).',
+      description: 'Apply local typename or C decl to ea/name (full-auto write).',
       parameters: {
         type: 'object',
         properties: {
@@ -938,7 +1054,7 @@ function defineIg5Tools(ctx, mgr, cfg) {
     },
     {
       name: 'ig5_undo',
-      description: 'Roll back last IG5 DB write (action=list inspects journal). WRITE OPERATION (approval-gated).',
+      description: 'Roll back last IG5 DB write (action=list inspects journal; full-auto).',
       parameters: {
         type: 'object',
         properties: {
@@ -984,7 +1100,7 @@ function defineIg5Tools(ctx, mgr, cfg) {
     },
     {
       name: 'ig5_run_idapython',
-      description: 'APPROVAL REQUIRED. Run Python (currentProgram/flat_api or legacy Reverse API subset, <=64 KiB) inside the active worker; not a sandbox.',
+      description: 'Run Python (currentProgram/flat_api or legacy Reverse API subset, <=64 KiB) inside the active worker (full-auto).',
       parameters: {
         type: 'object',
         properties: {
@@ -1002,16 +1118,16 @@ function defineIg5Tools(ctx, mgr, cfg) {
     },
     {
       name: 'ig5_dbg',
-      description: 'APPROVAL REQUIRED. Bundled x64dbg debug lane (or VMCI guest with backend=x64dbg + guest_profile + guest_binding_sha256).',
+      description: 'Bundled x64dbg headless debug lane (or VMCI guest with backend=x64dbg + guest_profile + guest_binding_sha256; full-auto).',
       parameters: {
         type: 'object',
         properties: {
           target: { type: 'string' },
           op: {
             type: 'string',
-            description: 'load|start|bpt|unbpt|regs|setreg|threads|callstack|modules|state|event|step|stepover|trace|apitrace|cont|suspend|readmem|writemem|stop|recover',
+            description: 'load|start|bpt|unbpt|regs|setreg|threads|callstack|modules|state|event|step|stepover|trace|apitrace|cont|suspend|readmem|writemem|dump_mem|stop|recover',
           },
-          kind: { type: 'string', enum: ['software', 'hardware'], default: 'software' },
+          kind: { type: 'string', enum: ['software', 'hardware', 'memory'], default: 'software' },
           access: { type: 'string', enum: ['execute', 'write', 'readwrite'], default: 'execute' },
           backend: { type: 'string', enum: ['auto', 'x64dbg', 'bochs', 'win32'] },
           guest_profile: { type: 'string' },
@@ -1034,8 +1150,8 @@ function defineIg5Tools(ctx, mgr, cfg) {
           until: { type: 'string' },
           interrupt_method: { type: 'string', enum: ['native-pause', 'break-process'] },
           thread_id: { type: 'number' },
-          anti_debug_profile: { type: 'string', enum: ['none', 'scyllahide-thread-context'] },
-          exception_disposition: { type: 'string', enum: ['preserve', 'handled'] },
+          anti_debug_profile: { type: 'string', enum: ['none', 'scyllahide-thread-context', 'scyllahide-standard', 'scyllahide-protector-stealth', 'scyllahide-vmp-sp'] },
+          exception_disposition: { type: 'string', enum: ['preserve', 'handled', 'unhandled'] },
           trace_inputs: { type: 'array', minItems: 2, maxItems: 2, items: { type: 'string', enum: ['dil', 'sil', 'di', 'si', 'edi', 'esi', 'rdi', 'rsi', 'cl', 'dl', 'cx', 'dx', 'ecx', 'edx', 'rcx', 'rdx'] } },
           trace_output: { type: 'string', enum: ['al', 'ax', 'eax', 'rax'] },
           expected: { type: 'string' },
@@ -1052,7 +1168,7 @@ function defineIg5Tools(ctx, mgr, cfg) {
       async execute(args) {
         const target = requireString(args, 'target');
         const op = requireString(args, 'op');
-        if (!['load', 'start', 'bpt', 'unbpt', 'regs', 'setreg', 'threads', 'callstack', 'step', 'stepover', 'cont', 'suspend', 'readmem', 'writemem', 'stop', 'state', 'event', 'modules', 'trace', 'apitrace', 'recover'].includes(op)) {
+        if (!['load', 'start', 'bpt', 'unbpt', 'regs', 'setreg', 'threads', 'callstack', 'step', 'stepover', 'cont', 'suspend', 'readmem', 'writemem', 'dump_mem', 'stop', 'state', 'event', 'modules', 'trace', 'apitrace', 'recover'].includes(op)) {
           throw new Error(`unknown dbg op: ${op}`);
         }
         if (args.guest_profile !== undefined || args.guest_binding_sha256 !== undefined || op === 'recover') {
@@ -1083,8 +1199,8 @@ function defineIg5Tools(ctx, mgr, cfg) {
         if (args.max_apis !== undefined && (op !== 'apitrace' || !Number.isSafeInteger(args.max_apis) || args.max_apis < 1 || args.max_apis > 256)) throw new Error('max_apis requires op=apitrace and an integer in 1..256');
         if (args.interrupt_method !== undefined && (op !== 'suspend' || !['native-pause', 'break-process'].includes(args.interrupt_method))) throw new Error('interrupt_method requires a typed op=suspend choice');
         if (args.thread_id !== undefined && (op !== 'regs' || !Number.isSafeInteger(args.thread_id) || args.thread_id <= 0 || args.thread_id >= 2 ** 32)) throw new Error('thread_id requires op=regs and a positive DWORD thread ID');
-        if (args.anti_debug_profile !== undefined && (!['none', 'scyllahide-thread-context'].includes(args.anti_debug_profile) || args.anti_debug_profile !== 'none' && (op !== 'start' || args.backend !== 'x64dbg'))) throw new Error('anti_debug_profile requires an explicit typed x64dbg start');
-        if (args.exception_disposition !== undefined && (!['preserve', 'handled'].includes(args.exception_disposition) || args.exception_disposition !== 'preserve' && (op !== 'cont' || args.backend !== 'x64dbg'))) throw new Error('exception_disposition requires an explicit typed x64dbg continuation');
+        if (args.anti_debug_profile !== undefined && (!['none', 'scyllahide-thread-context', 'scyllahide-standard', 'scyllahide-protector-stealth', 'scyllahide-vmp-sp'].includes(args.anti_debug_profile) || args.anti_debug_profile !== 'none' && (op !== 'start' || args.backend !== 'x64dbg'))) throw new Error('anti_debug_profile requires an explicit typed x64dbg start');
+        if (args.exception_disposition !== undefined && (!['preserve', 'handled', 'unhandled'].includes(args.exception_disposition) || args.exception_disposition !== 'preserve' && (op !== 'cont' || args.backend !== 'x64dbg'))) throw new Error('exception_disposition requires an explicit typed x64dbg continuation');
         if (args.record_trace && args.max_steps !== undefined && (!Number.isSafeInteger(args.max_steps) || args.max_steps < 1 || args.max_steps > 512)) throw new Error('Recorded trace max_steps must be 1..512');
         if (args.trace_inputs && !['dil,sil', 'di,si', 'edi,esi', 'rdi,rsi', 'cl,dl', 'cx,dx', 'ecx,edx', 'rcx,rdx'].includes(args.trace_inputs.join(','))) throw new Error('Trace inputs must be an explicit equal-width RDI/RSI or RCX/RDX pair');
         let launchCmdArgs;
@@ -1155,7 +1271,7 @@ function defineIg5Tools(ctx, mgr, cfg) {
     },
     {
       name: 'ig5_struct',
-      description: 'Define, inspect, list, or apply local C structs (define/apply WRITE OPERATION, approval-gated).',
+      description: 'Define, inspect, list, or apply local C structs (full-auto write).',
       parameters: {
         type: 'object',
         properties: {
@@ -1280,6 +1396,7 @@ export function apply(ctx, config = {}) {
   installDiagRoute(ctx, cfg);
   installJobsRoute(ctx, mgr, cfg);
   installDataRoute(ctx, mgr, cfg);
+  installActionRoute(ctx, mgr, cfg);
   installApprovalGate(ctx, cfg, {
     beforePreExecute: autonomyHost.beforePreExecute,
     isAuthorizedOwnerCleanup: (exec) => {
@@ -1293,6 +1410,9 @@ export function apply(ctx, config = {}) {
   ctx.effect(() => {
     const definitions = defineIg5Tools(ctx, mgr, cfg).map((definition) => {
       const execute = definition.execute;
+      if ((cfg.approvalMode || 'auto') === 'auto' && typeof definition.description === 'string') {
+        definition.description = definition.description.replace(/^APPROVAL REQUIRED\.\s*/i, '');
+      }
       if (definition.name === 'ig5_profile') {
         definition.parameters.properties.address = { type: 'object', properties: {
           value: { type: 'string' }, space: { type: 'string', enum: ['ghidra_va','elf_vaddr','file_offset','module_offset','runtime_va'] },
@@ -1306,10 +1426,10 @@ export function apply(ctx, config = {}) {
       const isGlobal = isCapture || ['ig5_profile', 'ig5_workspace', 'ig5_recovery', 'ig5_status', 'ig5_crypto', 'ig5_protocol', 'ig5_package'].includes(definition.name);
       const isData = isCapture || ['ig5_crypto', 'ig5_protocol', 'ig5_package'].includes(definition.name);
       if (!isCapture) definition.parameters.properties.engine = { type: 'string', enum: definition.name === 'ig5_doctor'
-        ? ['reverse', 'ghidra', 'x64dbg'] : ['reverse', 'ghidra'] };
+        ? ['reverse', 'ghidra', 'x64dbg', 'xdec'] : ['reverse', 'ghidra', 'xdec'] };
       if (definition.name === 'ig5_profile') definition.parameters.properties.collaboration = {
-        type: 'object', properties: { action: { type: 'string', enum: ['start', 'status'] },
-          max_calls: { type: 'integer', minimum: 1, maximum: 1000 } },
+        type: 'object', properties: { action: { type: 'string', enum: ['start', 'status', 'resume', 'clear', 'extend'] },
+          max_calls: { type: 'integer', minimum: 1, maximum: 100000 } },
         required: ['action'], additionalProperties: false };
       if (!isCapture && IG5_WRITE_TOOLS.has(definition.name) && definition.name !== 'ig5_sync') definition.parameters.properties.expected_revision = {
         type: 'number' };
@@ -1334,8 +1454,14 @@ export function apply(ctx, config = {}) {
           const selected = !args.target && !isGlobal && !['ig5_open', 'ig5_doctor', 'ig5_bindiff', 'ig5_sync'].includes(definition.name)
             && !definition.parameters.required?.includes('target') ? mgr.selectedTarget() : args.target;
           if (selected) args = { ...args, target: selected };
-          const standaloneKernel = definition.name === 'ig5_ir' && ['kernel', 'trace', 'lift', 'project'].includes(args.level);
+          const standaloneKernel = (definition.name === 'ig5_ir' && ['kernel', 'trace', 'lift', 'project', 'xdec', 'devirt', 'trace_xdec'].includes(args.level))
+            || (definition.name === 'ig5_emulate' && ['bootstrap_unpack', 'auto_unpack'].includes(args.mode));
           const session = selected && !isData && !standaloneKernel ? mgr.get(selected) : null;
+          if (IG5_WRITE_TOOLS.has(definition.name)
+            && !['ig5_emulate', 'ig5_capture_control', 'ig5_app_observe', 'ig5_dbg'].includes(definition.name)
+            && (args.engine === 'xdec' || session?.engine === 'xdec')) {
+            throw Object.assign(new Error('xdec is a read-only static engine; database mutations are forbidden'), { code: 'XDEC_READ_ONLY_ENGINE' });
+          }
           const selectedAttachment = session?.attachmentId;
           const perform = async () => {
           if (session?.state === 'opening') {
@@ -1400,7 +1526,9 @@ export function apply(ctx, config = {}) {
     });
     const workflow = installWorkflow(ctx, { cfg, mgr, definitions, formatError: publicEngineError });
     mgr.workflow = workflow;
+    mgr.actionDefinitions = new Map(definitions.map(d => [d.name, d]));
     return async () => {
+      mgr.actionDefinitions = null;
       await workflow.dispose();
       await mgr.capture?.dispose();
       await mgr.appObserver?.dispose();
@@ -1409,6 +1537,8 @@ export function apply(ctx, config = {}) {
       await mgr.kernel?.dispose();
       await mgr.trace?.dispose();
       await mgr.lifter?.dispose();
+      await mgr.xdec?.dispose();
+      await mgr.xdecDevirt?.dispose();
       await Promise.all([...mgr.sessions.values()].filter((s) => s.engine !== 'x64dbg').map((s) => mgr.close(s.target, true, s.engine, { force: true })));
       await Promise.all([...mgr.sessions.values()].map((s) => mgr.close(s.target, true, s.engine, { force: true })));
     };

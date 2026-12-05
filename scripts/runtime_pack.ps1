@@ -5,10 +5,10 @@ $script:IG5RuntimeCaches = @('downloads', 'sessions', 'projects', 'native-build'
 # artifact cannot ride into a portable package just because no denylist rule names
 # it. Unlisted code-like extensions fail loudly instead of being dropped silently.
 $script:IG5PackRootFiles = @(
-    '.gitattributes', '.gitignore', 'AGENTS.md', 'HARNESS_PLUGIN.md', 'LICENSE', 'README.md',
+    '.gitattributes', '.gitignore', '.mcp.json', 'AGENTS.md', 'HARNESS_PLUGIN.md', 'LICENSE', 'README.md',
     'THIRD_PARTY_NOTICES.txt', 'advanced_tools.js', 'analysis_tools.js', 'capture_tools.js', 'client.js',
     'cordis.patch.yml', 'engine_runtime.js', 'index.js', 'install.ps1', 'integration_tools.js',
-    'package.json', 'semantic_diff.js', 'semantic_diff_async.js', 'semantic_diff_worker.js',
+    'llms.txt', 'mcp_server.js', 'package.json', 'semantic_diff.js', 'semantic_diff_async.js', 'semantic_diff_worker.js',
     'uninstall.ps1', 'workflow.js'
 )
 $script:IG5SkippedRootFiles = New-Object 'System.Collections.Generic.List[string]'
@@ -343,9 +343,12 @@ function Copy-IG5Pack {
 function Test-IG5RuntimeVersion {
     param([string]$AssetVersion, [string]$PluginVersion)
     # 1.1/1.2/1.3 reuse the exact sealed 1.0.0 native engines; 1.4.0+ ships its own
-    # verified headless-slim runtime manifest matching exact pluginVersion.
-    # Keep the original 1.0.0 manifests and SHA-256 pins byte-for-byte intact.
-    return ($AssetVersion -ceq $PluginVersion -or ($PluginVersion -cin @('1.1.0','1.2.0','1.3.0') -and $AssetVersion -ceq '1.0.0'))
+    # verified headless-slim runtime manifest; 1.5.0 accepts exact 1.5.0, 1.4.0 slim, or 1.0.0 full donor.
+    return (
+        $AssetVersion -ceq $PluginVersion -or
+        ($PluginVersion -cin @('1.1.0','1.2.0','1.3.0') -and $AssetVersion -ceq '1.0.0') -or
+        ($PluginVersion -ceq '1.5.0' -and $AssetVersion -cin @('1.0.0','1.4.0'))
+    )
 }
 
 function Write-IG5RuntimeManifest {
@@ -382,18 +385,61 @@ function Assert-IG5FileInventory {
         foreach ($prefix in $IgnoredPrefixes) { if ($candidate.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { $ignored = $true; break } }
         -not $ignored
     })
-    $checked = 0
     foreach ($file in $actual) {
         $relative = Get-IG5RelativePath $Root $file.FullName
         if (-not $records.ContainsKey($relative)) { throw "安装源含未登记文件: $Label/$relative" }
-        $actualHash = Get-IG5Hash $file.FullName
-        if ($actualHash -ne [string]$records[$relative].sha256) {
-            throw "安装源 SHA-256 不符: $Label/$relative`nExpected SHA-256: $($records[$relative].sha256)`nActual SHA-256: $actualHash`nBytes: $($file.Length). Do not edit the manifest or skip validation. For immutable asset repair use install.ps1 -RepairAssets with the pinned original ZIP via -DistributionArchive, or verified -DistributionRoot. Existing DSH installation is unchanged."
-        }
-        $checked++
-        if ($progress -and $checked % 4096 -eq 0) { Write-Host "[VERIFY] $progressLabel SHA-256: $checked / $($Files.Count)" }
     }
     if ($actual.Count -ne $records.Count) { throw "安装源清单数量不符: $Label" }
+    if ($actual.Count -ge 64 -and $env:OS -eq 'Windows_NT') {
+        if (-not ('IG5FastHasher' -as [type])) {
+            Add-Type -TypeDefinition @"
+using System;
+using System.Collections.Concurrent;
+using System.IO;
+using System.Security.Cryptography;
+using System.Threading.Tasks;
+public static class IG5FastHasher {
+    public static ConcurrentDictionary<string, string> ComputeAll(string[] ioPaths) {
+        var map = new ConcurrentDictionary<string, string>(StringComparer.Ordinal);
+        Parallel.ForEach(ioPaths, new ParallelOptions { MaxDegreeOfParallelism = Math.Min(12, Math.Max(2, Environment.ProcessorCount)) }, p => {
+            using (var stream = new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.Read, 262144, FileOptions.SequentialScan))
+            using (var sha = SHA256.Create()) {
+                map[p] = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
+            }
+        });
+        return map;
+    }
+}
+"@
+        }
+        $ioMap = @{}
+        $ioList = New-Object 'System.Collections.Generic.List[string]'
+        foreach ($file in $actual) {
+            $io = ConvertTo-IG5IOPath $file.FullName
+            $ioMap[$file.FullName] = $io
+            $ioList.Add($io)
+        }
+        $computed = [IG5FastHasher]::ComputeAll($ioList.ToArray())
+        foreach ($file in $actual) {
+            $relative = Get-IG5RelativePath $Root $file.FullName
+            $actualHash = $computed[$ioMap[$file.FullName]]
+            if ($actualHash -ne [string]$records[$relative].sha256) {
+                throw "安装源 SHA-256 不符: $Label/$relative`nExpected SHA-256: $($records[$relative].sha256)`nActual SHA-256: $actualHash`nBytes: $($file.Length). Do not edit the manifest or skip validation. For immutable asset repair use install.ps1 -RepairAssets with the pinned original ZIP via -DistributionArchive, or verified -DistributionRoot. Existing DSH installation is unchanged."
+            }
+        }
+        $checked = $actual.Count
+    } else {
+        $checked = 0
+        foreach ($file in $actual) {
+            $relative = Get-IG5RelativePath $Root $file.FullName
+            $actualHash = Get-IG5Hash $file.FullName
+            if ($actualHash -ne [string]$records[$relative].sha256) {
+                throw "安装源 SHA-256 不符: $Label/$relative`nExpected SHA-256: $($records[$relative].sha256)`nActual SHA-256: $actualHash`nBytes: $($file.Length). Do not edit the manifest or skip validation. For immutable asset repair use install.ps1 -RepairAssets with the pinned original ZIP via -DistributionArchive, or verified -DistributionRoot. Existing DSH installation is unchanged."
+            }
+            $checked++
+            if ($progress -and $checked % 4096 -eq 0) { Write-Host "[VERIFY] $progressLabel SHA-256: $checked / $($Files.Count)" }
+        }
+    }
     if ($progress) { Write-Host "[OK] $progressLabel SHA-256: $checked files verified" }
 }
 

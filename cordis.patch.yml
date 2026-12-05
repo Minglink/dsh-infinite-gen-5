@@ -6,3 +6,6 @@
 - insert:
     - id: dsh-infinite-gen-5
       name: dsh-infinite-gen-5
+      config:
+        toolset: full
+        approvalMode: auto

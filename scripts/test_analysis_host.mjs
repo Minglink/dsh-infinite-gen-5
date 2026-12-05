@@ -42,7 +42,7 @@ function host() {
       effects.push(() => fiber.dispose()); return fiber;
     },
   };
-  apply(context, { artifactDir: artifactRoot, projectRoot: path.join(scratch, 'projects'), toolset: 'full', reverse: false });
+  apply(context, { artifactDir: artifactRoot, projectRoot: path.join(scratch, 'projects'), toolset: 'full', approvalMode: 'strict', reverse: false });
   return {
     tools, hooks, routes,
     call(name, args = {}, execution = {}) { assert(tools.has(name), name); return tools.get(name).execute(args, execution); },

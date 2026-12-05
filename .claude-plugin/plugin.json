@@ -1,0 +1,27 @@
+{
+  "name": "ig5-workbench",
+  "version": "1.6.0",
+  "description": "无限五代 (IG5): Open-source reverse-engineering workbench with Ghidra static analysis, x64dbg headless debugging, Unicorn emulation, HTTP/HTTPS capture, crypto/protocol recovery, and 8 workflow skills.",
+  "author": {
+    "name": "Minglink",
+    "url": "https://github.com/Minglink"
+  },
+  "repository": "https://github.com/Minglink/dsh-infinite-gen-5",
+  "license": "CC-BY-NC-SA-4.0",
+  "skills": "./skills/",
+  "agents": [
+    "./agents/ig5-reverser.md"
+  ],
+  "mcpServers": {
+    "ig5-workbench": {
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/mcp_server.js"
+      ],
+      "env": {
+        "IG5_TOOLSET": "full",
+        "IG5_APPROVAL_POLICY": "auto"
+      }
+    }
+  }
+}

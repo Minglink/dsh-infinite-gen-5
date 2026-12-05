@@ -43,6 +43,25 @@ export function workerLaunch(cfg, engine, pluginRoot) {
     if (!cfg.reverseAvailable) throw new Error('Reverse runtime is unavailable; configure it or use engine=ghidra');
     executable = cfg.pythonExe;
     args = ['-X', 'utf8', paths.join(pluginRoot, 'worker', 'ig5_worker.py'), '--ida-dir', cfg.idaDir];
+  } else if (provider === 'xdec') {
+    const pack = cfg.xdec;
+    if (!pack?.available || !pack.executablePath || !pack.specDir) {
+      throw new Error(`xdec runtime is unavailable: ${pack?.reason || 'not configured (set IG5_XDEC_ROOT or cfg.xdecRoot)'}`);
+    }
+    const pluginPaths = Object.fromEntries(
+      Object.entries(pack.plugins || {}).map(([name, entry]) => [name, typeof entry === 'string' ? entry : entry.path]),
+    );
+    executable = pack.pythonExe || cfg.ghidra?.pythonExe || (process.platform === 'win32' ? 'python' : 'python3');
+    args = [
+      '-I', '-B', paths.join(pluginRoot, 'adapters', 'xdec', 'adapter.py'),
+      '--serve',
+      '--xdec-exe', pack.executablePath,
+      '--plugins-json', JSON.stringify(pluginPaths),
+    ];
+    Object.assign(env, {
+      XDEC_SPEC: pack.specFile || pack.specDir,
+      ...(pack.typesDirRelocatable && pack.typesDir ? { XDEC_TYPES_DIR: pack.typesDir } : {}),
+    });
   } else {
     const pack = cfg[provider];
     if (!pack?.available) throw new Error(`${builtinReverse ? 'Bundled Reverse' : engine} runtime is unavailable: ${pack?.reason || 'not configured'}`);

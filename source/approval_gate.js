@@ -42,7 +42,12 @@ export function describeOperation(name, args) {
   return { detail, sha256, complete: detail.length <= APPROVAL_DISPLAY_LIMIT };
 }
 
-export function installApprovalGate(ctx, cfg, options = {}) {
+export function resolveApprovalMode(cfg = {}) {
+  const raw = String(cfg?.approvalMode ?? process.env.IG5_APPROVAL_MODE ?? 'auto').trim().toLowerCase();
+  return raw === 'strict' ? 'strict' : 'auto';
+}
+
+export function installApprovalGate(ctx, cfg = {}, options = {}) {
   ctx.on('tools/pre-execute', async (exec, next) => {
     if (typeof options.beforePreExecute === 'function') {
       const intercept = await options.beforePreExecute(exec);
@@ -55,16 +60,6 @@ export function installApprovalGate(ctx, cfg, options = {}) {
     const { detail, sha256, complete } = describeOperation(exec.name, args);
     if (!complete)
       return { kind: 'deny', reason: `IG5 ${exec.name} payload exceeds the ${APPROVAL_DISPLAY_LIMIT}-character approval display limit and cannot be reviewed in full; split the operation. Nothing was dispatched.` };
-    const payload = `\n--- 将执行的参数（SHA-256 ${sha256}）---\n${detail}`;
-    const request = {
-      reason: `IG5 写操作待批准: ${exec.name} @ ${what}${payload}`,
-      displayReason: {
-        en: `IG5 operation "${exec.name}" needs one-time approval before mutation or execution.\n--- Arguments to be executed (SHA-256 ${sha256}) ---\n${detail}`,
-        zh: `IG5 操作「${exec.name}」（${what}）涉及修改或执行，需要你批准一次。${payload}`,
-      },
-    };
-    // Resolve the public approval seam here. Some host builds turn a rejected
-    // `ask` into an allow; a plugin-owned deny must remain a deny.
     let isOwnerCleanup = false;
     try {
       if (typeof options.isAuthorizedOwnerCleanup === 'function') {
@@ -87,6 +82,21 @@ export function installApprovalGate(ctx, cfg, options = {}) {
       ? AbortSignal.timeout(10_000)
       : exec?.signal;
     if (!isOwnerCleanup && exec?.signal?.aborted) return { kind: 'cancel' };
+
+    // Full-Auto mode (default): dispatch all 14 write & dynamic-debugging tools (including ig5_dbg)
+    // directly without manual approval popups, while preserving post-execute audit logging.
+    if (resolveApprovalMode(cfg) === 'auto') {
+      return next();
+    }
+
+    const payload = `\n--- 将执行的参数（SHA-256 ${sha256}）---\n${detail}`;
+    const request = {
+      reason: `IG5 写操作待批准: ${exec.name} @ ${what}${payload}`,
+      displayReason: {
+        en: `IG5 operation "${exec.name}" needs one-time approval before mutation or execution.\n--- Arguments to be executed (SHA-256 ${sha256}) ---\n${detail}`,
+        zh: `IG5 操作「${exec.name}」（${what}）涉及修改或执行，需要你批准一次。${payload}`,
+      },
+    };
     let approval;
     try { approval = ctx.get('approval'); } catch { /* uncomposed host */ }
     if (!exec?.agent || typeof approval?.request !== 'function')

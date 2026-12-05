@@ -4,8 +4,10 @@
 
 ## host（critical）
 
-编排层：worker 调度与只读数据路由，允许依赖其他各层
+编排层：worker 调度、只读数据路由与跨宿主 MCP 桥接，允许依赖其他各层
 
+- `source/mcp_host_bridge.js` **[关键]**
+- `source/mcp_workbench_html.js`
 - `source/read_only_data_route.js`
 - `source/worker_manager.js` **[关键]**
 
@@ -52,14 +54,24 @@
 - `source/guest_debug_profile.js` **[关键]**
 - `source/guest_recovery.js` **[关键]**
 - `source/lift_jobs.js`
+- `source/lift_xdec_jobs.js`
+- `source/native_android_bridge.js`
+- `source/native_android_provider.js`
+- `source/native_android_vm.js`
+- `source/native_bootstrap_unpack.js`
+- `source/native_js_static.js`
+- `source/native_process_container.js`
+- `source/native_rea_bridge.js`
 - `source/native_store_events.js` **[关键]**
 - `source/native_trace_encoding.js`
+- `source/native_xdec_bridge.js`
 - `source/projection_decoder.js`
 - `source/projection_jobs.js`
 - `source/projection_opaque.js`
 - `source/recorded_flow_eval.js`
 - `source/recorded_handler_eval.js`
 - `source/recorded_projection_coordinates.js`
+- `source/recorded_tracedb_export.js`
 - `source/trace_jobs.js`
 
 ## analysis（standard）
@@ -68,7 +80,16 @@
 
 - `source/analysis_failure.js`
 - `source/analysis_jobs.js`
+- `source/analysis_trace_diff.js`
 - `source/analysis_worker.js`
+- `source/api_trace.js` **[关键]**
+- `source/apk_analysis.js`
+- `source/apk_axml.js`
+- `source/apk_der.js`
+- `source/apk_dex.js`
+- `source/apk_manifest.js`
+- `source/apk_rules.js`
+- `source/apk_zip.js`
 - `source/bitvector_contract.js`
 - `source/bitvector_provider.js`
 - `source/bitvector_provider_adapter.js`
@@ -76,6 +97,7 @@
 - `source/bitvector_solver.js`
 - `source/candidate_workflow.js`
 - `source/cff_overlay.js`
+- `source/cff_specializer.js`
 - `source/cff_state.js`
 - `source/cff_state_workflow.js`
 - `source/cff_workflow.js`
@@ -93,6 +115,7 @@
 - `source/failure_adapters.js`
 - `source/failure_record.js`
 - `source/failure_router.js`
+- `source/firmware_jobs.js`
 - `source/flow_pair_sampling.js`
 - `source/flow_semantics_jobs.js`
 - `source/flow_state_eval.js`
@@ -109,19 +132,23 @@
 - `source/protocol_analysis.js`
 - `source/protocol_inference.js`
 - `source/protocol_state.js`
+- `source/traffic_correlate.js`
 - `source/verification_registry.js`
 - `source/verification_result.js`
 - `source/verification_schema.js`
 - `source/verifier_catalog.js`
+- `source/verifiers/mba_rule_gate.js`
 - `source/verifiers/vm_context_audit.js`
 - `source/verifiers/vm_function_oracle.js`
 - `source/verifiers/vm_function_verify.js`
+- `source/verifiers/vm_ir_verify.js`
 - `source/verifiers/vm_recorded_function.js`
 - `source/vm_address_roles.js`
 - `source/vm_bytecode.js`
 - `source/vm_cfg.js`
 - `source/vm_context_model.js`
 - `source/vm_context_profile.js`
+- `source/vm_effect_summary.js`
 - `source/vm_fetch_flow.js`
 - `source/vm_flow_mapping.js`
 - `source/vm_flow_profile.js`
@@ -132,6 +159,7 @@
 - `source/vm_handler_window.js`
 - `source/vm_instance_workflow.js`
 - `source/vm_instances.js`
+- `source/vm_ir_builder.js`
 - `source/vm_observation_profile.js`
 - `source/vm_observations.js`
 - `source/vm_phase_context.js`
@@ -146,19 +174,26 @@
 - `source/vm_role_profile.js`
 - `source/vm_role_samples.js`
 - `source/vm_role_validation.js`
+- `source/vm_trace_lifter.js`
 
 ## research（standard）
 
 调查、研究状态、知识库、记忆与委托
 
+- `source/autonomy_host.js`
 - `source/autonomy_status.js`
 - `source/capability_acceptance.js`
 - `source/capability_catalog.js`
 - `source/delegation_control.js`
+- `source/delegation_execution.js`
+- `source/delegation_messages.js`
+- `source/investigation_assessment.js`
 - `source/investigation_brief.js`
 - `source/investigation_planning.js`
 - `source/investigation_resume.js`
+- `source/investigation_root.js`
 - `source/investigation_store.js`
+- `source/investigation_verifier.js`
 - `source/investigation_view.js`
 - `source/investigation_workflow.js`
 - `source/knowledge_catalog.js`
@@ -191,7 +226,9 @@
 - `engine_runtime.js` **[关键]**
 - `index.js` **[关键]**
 - `integration_tools.js` **[关键]**
+- `mcp_server.js` **[关键]**
 - `semantic_diff.js`
 - `semantic_diff_async.js`
 - `semantic_diff_worker.js`
 - `workflow.js` **[关键]**
+

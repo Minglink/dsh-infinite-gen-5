@@ -73,6 +73,27 @@ class DeobfuscationTests(unittest.TestCase):
                 self.assertEqual(((a | b) + (a & b)) & 255, (a + b) & 255)
                 self.assertEqual(((a ^ b) + (a & b)) & 255, a | b)
 
+    def test_linear_mba_shift_double_and_extended_identities_with_byte_oracle(self):
+        x, y = var(1, 1), var(2, 1)
+        rows = [op('INT_XOR', var(3, 1), x, y), op('INT_AND', var(4, 1), x, y),
+                op('INT_LEFT', var(5, 1), var(4, 1), const(1, 1)),
+                op('INT_ADD', var(6, 1), var(3, 1), var(5, 1)),
+                op('INT_OR', var(7, 1), x, y),
+                op('INT_LEFT', var(8, 1), var(7, 1), const(1, 1)),
+                op('INT_SUB', var(9, 1), var(8, 1), var(3, 1)),
+                op('INT_ADD', var(10, 1), x, y),
+                op('INT_SUB', var(11, 1), var(10, 1), var(7, 1)),
+                op('INT_SUB', var(12, 1), var(7, 1), var(3, 1))]
+        proofs = {p['ssa']: p for p in m.analyze_deobfuscation(graph(block(0, rows)))['expressionSimplifications']}
+        self.assertEqual({k: proofs[k]['replacement']['opcode'] for k in (6, 9, 11, 12)},
+                         {6: 'INT_ADD', 9: 'INT_ADD', 11: 'INT_AND', 12: 'INT_AND'})
+        for a in range(256):
+            for b in range(256):
+                self.assertEqual(((a ^ b) + (((a & b) << 1) & 255)) & 255, (a + b) & 255)
+                self.assertEqual(((((a | b) << 1) & 255) - (a ^ b)) & 255, (a + b) & 255)
+                self.assertEqual((((a + b) & 255) - (a | b)) & 255, a & b)
+                self.assertEqual(((a | b) - (a ^ b)) & 255, a & b)
+
     def test_linear_mba_wrong_coefficient_or_phi_alias_is_not_equivalent(self):
         rows = [op('INT_ADD', var(3), var(1), var(2)), op('INT_AND', var(4), var(1), var(2)),
                 op('INT_MULT', var(5), var(4), const(3)), op('INT_SUB', var(6), var(3), var(5)),

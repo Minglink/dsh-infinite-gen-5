@@ -5,7 +5,7 @@ import sys
 import tempfile
 import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'adapters/x64dbg'))
-from scylla_hide import load_bundle, verify_owned, MANIFEST_SHA256
+from scylla_hide import load_bundle, verify_owned, build_profile_ini, kernel_anti_debug_plan, MANIFEST_SHA256, SUPPORTED_PROFILES
 from types import SimpleNamespace
 
 class Tests(unittest.TestCase):
@@ -17,6 +17,32 @@ class Tests(unittest.TestCase):
         for setting in ('RemoveDebugPrivileges=0','KillAntiAttach=0','PebOsBuildNumber=0','PreventThreadCreation=0','AutostartServer=0'):
             self.assertIn(setting,text)
         self.assertIn('NtSetInformationThreadHook=1',text)
+    def test_vmp_sp_and_stealth_profiles_preserve_safety_invariants(self):
+        _,files=load_bundle()
+        self.assertEqual(len(SUPPORTED_PROFILES),4)
+        for profile in ('scyllahide-standard','scyllahide-protector-stealth','scyllahide-vmp-sp'):
+            ini_bytes,enabled=build_profile_ini(profile,files['scylla_hide.ini'])
+            text=ini_bytes.decode('ascii')
+            for forbidden in ('RemoveDebugPrivileges=0','KillAntiAttach=0','PebOsBuildNumber=0','PreventThreadCreation=0','AutostartServer=0'):
+                self.assertIn(forbidden,text)
+            self.assertIn('PebBeingDebugged=1',text)
+            self.assertIn('NtQueryInformationProcessHook=1',text)
+            self.assertIn('PebBeingDebugged',enabled)
+        vmp_ini,vmp_enabled=build_profile_ini('scyllahide-vmp-sp',files['scylla_hide.ini'])
+        vmp_text=vmp_ini.decode('ascii')
+        self.assertIn('NtQueryObjectHook=0',vmp_text)
+        self.assertIn('DLLStealth=1',vmp_text)
+        self.assertIn('BreakOnTLS=1',vmp_text)
+        self.assertNotIn('NtQueryObjectHook',vmp_enabled)
+    def test_kernel_anti_debug_plans_are_advisory_and_vmp_safe(self):
+        plan=kernel_anti_debug_plan('titanhide-vmp')
+        self.assertFalse(plan['driverLoadedByIG5'])
+        self.assertFalse(plan['hostSecurityModified'])
+        self.assertTrue(plan['vmpObjectHookDisabled'])
+        self.assertIn('TitanHideOptions FFFFFFF7',plan['x64dbgCommands'])
+        ept=kernel_anti_debug_plan('hyperdbg-ept')
+        self.assertEqual(ept['layer'],'L3-hypervisor-byo')
+        with self.assertRaises(ValueError):kernel_anti_debug_plan('arbitrary')
     def test_tampered_inventory_is_rejected_before_loading_code(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory).resolve()

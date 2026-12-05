@@ -9,10 +9,16 @@ export function installReadOnlyDataRoute(ctx, mgr, cfg, { diagAppend, publicEngi
   const readTypes = new Set([
     'funcs', 'decompile', 'xrefs', 'strings', 'listing', 'calls', 'bytes',
     'search', 'scan', 'struct', 'cfg', 'slice', 'fingerprint', 'approvals',
-    'disasm', 'stack', 'switches', 'vtables', 'microcode',
+    'disasm', 'stack', 'switches', 'vtables', 'microcode', 'objc',
     'ir', 'debug_state', 'analyses', 'analysis_result',
     'capture_status', 'capture_history', 'capture_detail', 'investigation', 'knowledge',
   ]);
+  const cacheableTypes = new Set([
+    'funcs', 'decompile', 'xrefs', 'strings', 'listing', 'calls', 'bytes',
+    'scan', 'struct', 'cfg', 'slice', 'fingerprint', 'disasm', 'stack', 'switches', 'vtables', 'microcode', 'ir',
+  ]);
+  const readCache = new Map();
+  const MAX_READ_CACHE = 192;
   ctx.inject(['webServer'], (subCtx) => {
     let ws = null;
     try {
@@ -101,7 +107,7 @@ export function installReadOnlyDataRoute(ctx, mgr, cfg, { diagAppend, publicEngi
               data: debug?.runtime || { state: 'idle', note: 'Use the approved debug tool to execute a target' } });
             return;
           }
-          if (engine && !['reverse', 'ghidra'].includes(engine)) { send(400, { error: 'Unsupported static engine' }); return; }
+          if (engine && !['reverse', 'ghidra', 'xdec'].includes(engine)) { send(400, { error: 'Unsupported static engine' }); return; }
           const structAction = url.searchParams.get('action') || 'list';
           if (type === 'struct' && !['list', 'get'].includes(structAction)) {
             send(400, { error: 'Only struct list/get is supported by this read-only route' });
@@ -239,6 +245,9 @@ export function installReadOnlyDataRoute(ctx, mgr, cfg, { diagAppend, publicEngi
               throw Object.assign(new Error('Database snapshot changed while reading; refresh the target and retry'), { code: 'STALE_DATA_CONTEXT' });
             }
           };
+          const cacheKey = url.searchParams.has('expected_snapshot') && cacheableTypes.has(type)
+            ? `${JSON.stringify(snapshot)}|${type}|${JSON.stringify(params)}`
+            : null;
           Promise.resolve()
             .then(() => {
               assertSnapshot();
@@ -247,7 +256,19 @@ export function installReadOnlyDataRoute(ctx, mgr, cfg, { diagAppend, publicEngi
                 return readInvestigationView(mgr, cfg, session, { action: url.searchParams.get('action') || 'list',
                   id: url.searchParams.get('id'), taskRevision: Number(url.searchParams.get('task_revision')) });
               });
-              return mgr.rpc(session, type, params, 60_000);
+              if (cacheKey && readCache.has(cacheKey)) {
+                const hit = readCache.get(cacheKey);
+                readCache.delete(cacheKey);
+                readCache.set(cacheKey, hit);
+                return hit;
+              }
+              return mgr.rpc(session, type, params, 60_000).then((rpcData) => {
+                if (cacheKey && rpcData && typeof rpcData === 'object' && !rpcData.error) {
+                  readCache.set(cacheKey, rpcData);
+                  if (readCache.size > MAX_READ_CACHE) readCache.delete(readCache.keys().next().value);
+                }
+                return rpcData;
+              });
             })
             .then((data) => { assertSnapshot(data, true); send(200, { ...snapshot, type, data }); })
             .catch((e) => send(200, { error: publicEngineError(e, cfg), ...(e?.code ? { code: e.code } : {}) }));

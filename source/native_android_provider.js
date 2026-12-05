@@ -18,6 +18,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { resolveControlledPythonBinary } from './native_process_container.js';
+import { AndroidVmManager } from './native_android_vm.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
@@ -305,9 +306,10 @@ function createRealAndroidTransport(cfg = {}) {
 }
 
 export class AndroidDynamicProvider {
-  constructor(cfg = {}, { transport = null } = {}) {
+  constructor(cfg = {}, { transport = null, vmManager = null } = {}) {
     this.cfg = cfg;
     this.transport = transport || createRealAndroidTransport(cfg);
+    this.vm = vmManager || new AndroidVmManager(cfg);
     this.sessions = new Map(); // keyed by `android:<serial>:<packageName>`
   }
 
@@ -669,6 +671,9 @@ export class AndroidDynamicProvider {
           disposition: 'ABORT',
         });
       } catch { /* best effort */ }
+    }
+    if (this.vm) {
+      await this.vm.dispose();
     }
   }
 }

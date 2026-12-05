@@ -23,9 +23,9 @@ if (fs.existsSync(gateModule)) {
     diagAppend() {}, fs: new Proxy({}, { get() { throw new Error('Approval gate test must not access writable file APIs'); } }),
   }, { filename: 'actual-product-approval-gate.js' });
 }
-const gated = ['rename', 'patch_bytes', 'comment', 'analyze', 'set_type', 'undo', 'run_idapython', 'dbg', 'struct', 'switch_repair', 'emulate', 'sync', 'capture_control'].map(name => 'ig5_' + name);
+const gated = ['rename', 'patch_bytes', 'comment', 'analyze', 'set_type', 'undo', 'run_idapython', 'dbg', 'struct', 'switch_repair', 'emulate', 'sync', 'capture_control', 'app_observe'].map(name => 'ig5_' + name);
 const results = []; let sequence = 0;
-function host(outcome, seam = 'service') {
+function host(outcome, seam = 'service', gateCfg = { approvalMode: 'strict' }) {
   if (arguments.length === 0) outcome = 'allowed-once';
   const handlers = new Map(), requests = [];
   const service = { async request(request) { requests.push(request); return typeof outcome === 'function' ? outcome(request) : outcome; } };
@@ -39,7 +39,7 @@ function host(outcome, seam = 'service') {
       return service;
     },
   };
-  install(ctx, {});
+  install(ctx, gateCfg);
   const pre = handlers.get('tools/pre-execute'); assert.equal(typeof pre, 'function');
   return { pre, requests };
 }
@@ -58,6 +58,16 @@ async function blocked(h, exec, expectedKind = 'deny') {
   return decision;
 }
 
+await test('default full-auto mode dispatches all 14 write and dynamic-debug tools without prompting', async () => {
+  const h = host('unavailable', 'missing', {}); // default cfg={} -> approvalMode='auto'
+  for (const name of gated) {
+    let delegates = 0;
+    const result = await h.pre(execution(name, { agent: undefined }), async () => { delegates++; return { kind: 'allow' }; });
+    assert.equal(result.kind, 'allow');
+    assert.equal(delegates, 1);
+  }
+  assert.equal(h.requests.length, 0, 'full-auto default must never prompt approval.request');
+});
 for (const name of gated) {
   await test(name + ': allowed-once uses exact public request then delegates once', async () => {
     const h = host(), exec = execution(name); let delegates = 0;

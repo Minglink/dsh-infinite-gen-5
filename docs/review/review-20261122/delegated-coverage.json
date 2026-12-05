@@ -1,0 +1,92 @@
+{
+  "date": "2026-11-22",
+  "reviewer": "Antigravity（bai 授权代理复审）",
+  "authorizedBy": "bai",
+  "threadId": "a9912a87-b660-46ae-b353-044885533404",
+  "files": [
+    {
+      "file": "adapters/x64dbg/adapter.py",
+      "lines": 1343,
+      "sha256": "e2b99b2607947147a463317b1e30b1f2d8bba23b3549322f3f96cb9b0ae51e22",
+      "basis": "prior-baseline-plus-security-delta-audit"
+    },
+    {
+      "file": "adapters/xdec/adapter.py",
+      "lines": 554,
+      "sha256": "0db962f975e3b769a12c80e03621435ac3251ec070a5110f87a3730502b5808c",
+      "basis": "full-file-read-and-security-audit"
+    },
+    {
+      "file": "capture_tools.js",
+      "lines": 295,
+      "sha256": "5fd6ce117f43e3682fca7c97b6a139c936b7b20c96b9f6a7374d11389cc1f592",
+      "basis": "full-file-read-and-security-audit"
+    },
+    {
+      "file": "engine_runtime.js",
+      "lines": 587,
+      "sha256": "48f3024012989c91209d96cac4f997474ba00c1e9762d819ed9e36e2c91bb45e",
+      "basis": "full-file-read-and-security-audit"
+    },
+    {
+      "file": "index.js",
+      "lines": 1430,
+      "sha256": "f90c9dd98dda1bfa49423131221307abbae850528adba22044378546e9079ed4",
+      "basis": "prior-baseline-plus-security-delta-audit"
+    },
+    {
+      "file": "integration_tools.js",
+      "lines": 274,
+      "sha256": "7c23cc8fbad157ca8c2fceedf63e51326221e0e9c3a2a35ff213f5ad1793ce28",
+      "basis": "full-file-read-and-security-audit"
+    },
+    {
+      "file": "source/approval_gate.js",
+      "lines": 132,
+      "sha256": "e01881c34920fa0b9815f8cc3889900f6741e39000117987e86b93e78143904f",
+      "basis": "full-file-read-and-security-audit"
+    },
+    {
+      "file": "source/attachment_lease.js",
+      "lines": 65,
+      "sha256": "548071e59966ead4dbe1a83c76ec417ea7c93d6d2f5c3026ee7eab0835cfe53a",
+      "basis": "full-file-read-and-security-audit"
+    },
+    {
+      "file": "source/host_platform.js",
+      "lines": 44,
+      "sha256": "bb3242a40453e41bd810832a46bc410e5a728fd63a82ba87d0c1956a8d452fe6",
+      "basis": "full-file-read-and-security-audit"
+    },
+    {
+      "file": "source/implementation_info.js",
+      "lines": 4,
+      "sha256": "0e40fd7eb2295c4e2e9e1ee5e3fd8f0a42063561daf05658be2d3f1eda2ee919",
+      "basis": "full-file-read-and-security-audit"
+    },
+    {
+      "file": "source/worker_manager.js",
+      "lines": 830,
+      "sha256": "b2b9d096eab26a93c242b6fa1fe13880d21504e000501932a709b9a6213e4f07",
+      "basis": "full-file-read-and-security-audit"
+    },
+    {
+      "file": "source/worker_transport.js",
+      "lines": 315,
+      "sha256": "516200f5dddbaaa94879872c3f906cfde85136c3a0271533501f81b3da9c434b",
+      "basis": "full-file-read-and-security-audit"
+    },
+    {
+      "file": "worker/ig5_worker.py",
+      "lines": 1544,
+      "sha256": "2ab3a7f1cfae7f84e974c12b6d2fc397866a6dd6e99259b91fe1ea3fe4d28054",
+      "basis": "prior-baseline-plus-security-delta-audit"
+    },
+    {
+      "file": "worker/xdec_devirt_worker.py",
+      "lines": 532,
+      "sha256": "3fd4b8ca248bbfd029b6b0f90c58ba28e0412e26aed4fe4e4a288eadb8cddcc8",
+      "basis": "full-file-read-and-security-audit"
+    }
+  ]
+}

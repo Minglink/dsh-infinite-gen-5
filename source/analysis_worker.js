@@ -18,6 +18,9 @@ try {
   } else if (workerData.kind === 'cff-state-replay') {
     const {analyzeCffState}=await import('./cff_state.js');
     parentPort.postMessage({ok:true,value:analyzeCffState(workerData.request.report,workerData.request.sourceRef)});
+  } else if (workerData.kind === 'cff-specialize-replay') {
+    const {specializeCffGraph}=await import('./cff_specializer.js');
+    parentPort.postMessage({ok:true,value:specializeCffGraph(workerData.request.report,workerData.request.sourceRef,workerData.request.options)});
   } else if (workerData.kind === 'bv-candidate-generate') {
     const { proposeLocalBitvector } = await import('./bitvector_provider.js');
     parentPort.postMessage({ok:true,value:proposeLocalBitvector(workerData.request.contract)});
@@ -33,6 +36,9 @@ try {
   } else if (workerData.kind === 'vm-function-verify') {
     const { verifyFiniteFunction } = await import('./verifiers/vm_function_verify.js');
     parentPort.postMessage({ ok: true, value: verifyFiniteFunction(workerData.request) });
+  } else if (workerData.kind === 'vm-ir-verify') {
+    const { verifyVmIrReport } = await import('./verifiers/vm_ir_verify.js');
+    parentPort.postMessage({ ok: true, value: verifyVmIrReport(workerData.request) });
   } else if (workerData.kind === 'vm-context-audit') {
     const { auditVmContext } = await import('./verifiers/vm_context_audit.js');
     parentPort.postMessage({ ok: true, value: auditVmContext(workerData.request) });

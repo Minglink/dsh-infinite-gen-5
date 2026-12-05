@@ -192,6 +192,60 @@ rule autoit_compiled : runtime {
   condition:
     $magic
 }
+
+rule safengine_shielden : packer protector anti-analysis {
+  meta:
+    description = "Safengine / Shielden (SP) section names or banner markers"
+  strings:
+    $sedata = ".sedata"
+    $sforce = ".sforce"
+    $shield = ".shield"
+    $se_text = ".se_text"
+    $safe = "Safengine" ascii wide nocase
+    $shld = "Shielden" ascii wide nocase
+  condition:
+    any of them
+}
+
+rule virbox_protector : packer protector anti-analysis {
+  meta:
+    description = "Virbox Protector section names or banner markers"
+  strings:
+    $sec = ".virbox"
+    $banner = "VirboxProtector" ascii wide nocase
+  condition:
+    any of them
+}
+
+rule vmp_renamed_stub : protector anti-analysis {
+  meta:
+    description = "VMProtect context-save entry stub (x86/x64 pushf+push-all opcode sequence)"
+  strings:
+    $x64_ctx = { 9c 50 51 52 53 55 56 57 }
+    $x86_ctx = { 68 ?? ?? ?? ?? e8 ?? ?? ?? ?? 9c 60 }
+  condition:
+    any of them
+}
+
+rule ollvm_obfuscation_markers : anti-analysis toolchain {
+  meta:
+    description = "OLLVM / Hikari / Polaris LLVM obfuscator toolchain markers"
+  strings:
+    $ollvm = "Obfuscator-LLVM" ascii nocase
+    $hikari = "Hikari" ascii
+  condition:
+    $ollvm or $hikari
+}
+
+rule confuserex_dotnet : packer protector {
+  meta:
+    description = "ConfuserEx .NET obfuscator/protector marker"
+  strings:
+    $ver = "ConfuserEx v" ascii wide
+    $core = "Confuser.Core" ascii wide
+  condition:
+    any of them
+}
 '''
 
 

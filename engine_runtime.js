@@ -2,10 +2,269 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { hostPlatform, runtimePlatform } from './source/host_platform.js';
 
-const names = new Set(['reverse', 'ghidra', 'x64dbg']);
+export const XDEC_BRIDGE_VERSION = '20261121-xdec-bridge-m0-1';
+export const XDEC_MANIFEST_SCHEMA = 'ig5-xdec-byo-manifest-v1';
+export const XDEC_BRIDGE_LIMITS = Object.freeze({
+  maxManifestBytes: 4 * 1024 * 1024,
+  maxFiles: 2048,
+  maxSingleFileBytes: 128 * 1024 * 1024,
+  maxTargetBytes: 64 * 1024 * 1024,
+});
+const XDEC_SHA256_RE = /^[a-f0-9]{64}$/;
+const xdecSha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
+function xdecFail(code, message, extra = {}) {
+  throw Object.assign(new Error(message), { code, retryable: false, ...extra });
+}
+function sameFileIdentity(a, b) {
+  return ['dev', 'ino', 'size', 'mtimeNs', 'ctimeNs'].every((key) => a[key] === b[key]);
+}
+function readStableRegularFile(filename, maximum) {
+  const resolved = path.resolve(filename);
+  const before = fs.lstatSync(resolved, { bigint: true });
+  if (before.isSymbolicLink() || !before.isFile()) xdecFail('XDEC_SYMLINK_REJECTED', `Expected a regular non-symlink file: ${resolved}`);
+  if (before.size > BigInt(maximum)) xdecFail('XDEC_MANIFEST_INVALID', `File exceeds ${maximum} byte limit: ${resolved}`);
+  const fd = fs.openSync(resolved, 'r');
+  try {
+    if (!sameFileIdentity(before, fs.fstatSync(fd, { bigint: true }))) xdecFail('XDEC_PIN_MISMATCH', 'File changed before read');
+    const data = Buffer.alloc(Number(before.size));
+    let offset = 0;
+    while (offset < data.length) {
+      const count = fs.readSync(fd, data, offset, data.length - offset, null);
+      if (!count) xdecFail('XDEC_PIN_MISMATCH', 'File truncated during read');
+      offset += count;
+    }
+    const after = fs.lstatSync(resolved, { bigint: true });
+    if (!sameFileIdentity(before, fs.fstatSync(fd, { bigint: true })) || !sameFileIdentity(before, after)) {
+      xdecFail('XDEC_PIN_MISMATCH', 'File changed while reading');
+    }
+    return data;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+function validateXdecRelativePath(relPath) {
+  if (typeof relPath !== 'string' || !relPath.length || relPath.length > 512 || relPath.includes('\0')) {
+    xdecFail('XDEC_MANIFEST_INVALID', 'Manifest file path must be a non-empty bounded relative string');
+  }
+  if (path.isAbsolute(relPath) || /^[a-zA-Z]:/.test(relPath) || relPath.startsWith('\\') || relPath.startsWith('/')) {
+    xdecFail('XDEC_PATH_TRAVERSAL', `Manifest path must be relative: ${relPath}`, { entryPath: relPath });
+  }
+  const segments = relPath.split(/[\\/]+/);
+  if (segments.some((seg) => !seg || seg === '.' || seg === '..')) {
+    xdecFail('XDEC_PATH_TRAVERSAL', `Manifest path contains forbidden traversal segment: ${relPath}`, { entryPath: relPath });
+  }
+  return segments.join('/');
+}
+function assertXdecNoSymlinkChain(rootReal, relNormalized) {
+  let current = rootReal;
+  for (const part of relNormalized.split('/')) {
+    current = path.join(current, part);
+    let stat;
+    try {
+      stat = fs.lstatSync(current);
+    } catch (error) {
+      xdecFail('XDEC_DIST_INCOMPLETE', `Required xdec file or directory missing: ${relNormalized}`, { missingPath: relNormalized, causeCode: error.code });
+    }
+    if (stat.isSymbolicLink()) {
+      xdecFail('XDEC_SYMLINK_REJECTED', `Symbolic link rejected inside xdec root: ${relNormalized}`, { entryPath: relNormalized });
+    }
+  }
+  const resolved = fs.realpathSync(current);
+  const rel = path.relative(rootReal, resolved);
+  if (rel && (rel.startsWith('..' + path.sep) || rel === '..' || path.isAbsolute(rel))) {
+    xdecFail('XDEC_PATH_TRAVERSAL', `Resolved path escapes xdec root: ${relNormalized}`, { entryPath: relNormalized });
+  }
+  return resolved;
+}
+
+export function checkRuntimePolicy4551(componentPath, {
+  policyRoot = path.join(process.env.IG5_HOME || path.join(os.homedir(), '.dsh', 'ig5'), 'runtime-policy-blocks'),
+  platform = process.platform,
+} = {}) {
+  if (!componentPath || platform !== 'win32') return { state: 'no-known-block' };
+  const key = path.win32.resolve(componentPath).toLowerCase();
+  try {
+    const stat = fs.lstatSync(policyRoot);
+    if (stat.isSymbolicLink() || !stat.isDirectory()) return { state: 'unknown' };
+    const recordFile = path.join(policyRoot, xdecSha256(key) + '.json');
+    let raw;
+    try {
+      raw = readStableRegularFile(recordFile, 8192);
+    } catch (error) {
+      if (error.code === 'ENOENT') return { state: 'no-known-block' };
+      throw error;
+    }
+    const value = JSON.parse(raw.toString('utf8'));
+    const expectedKeys = ['automaticRetryAllowed', 'component', 'evidence', 'recordedAt', 'schema', 'source', 'winError'].join(',');
+    if (value.schema !== 'ig5-runtime-policy-block-v1'
+      || value.component !== key
+      || value.winError !== 4551
+      || value.automaticRetryAllowed !== false
+      || Object.keys(value).sort().join(',') !== expectedKeys) {
+      return { state: 'unknown' };
+    }
+    return {
+      state: 'blocked',
+      winError: 4551,
+      component: key,
+      recordSha256: xdecSha256(raw),
+      automaticRetryAllowed: false,
+    };
+  } catch (error) {
+    return { state: error.code === 'ENOENT' ? 'no-known-block' : 'unknown' };
+  }
+}
+
+export function validateXdecManifest(xdecRoot, options = {}) {
+  if (typeof xdecRoot !== 'string' || !xdecRoot.trim() || xdecRoot.includes('\0')) {
+    xdecFail('XDEC_ROOT_INVALID', 'Explicit local xdec root directory is required');
+  }
+  const requested = path.resolve(xdecRoot);
+  let rootStat;
+  try {
+    rootStat = fs.lstatSync(requested);
+  } catch {
+    xdecFail('XDEC_ROOT_UNAVAILABLE', `xdec root directory does not exist: ${requested}`);
+  }
+  if (rootStat.isSymbolicLink()) xdecFail('XDEC_SYMLINK_REJECTED', `xdec root must not be a symbolic link: ${requested}`);
+  if (!rootStat.isDirectory()) xdecFail('XDEC_ROOT_INVALID', `xdec root is not a directory: ${requested}`);
+  const rootReal = fs.realpathSync(requested);
+  if (path.resolve(rootReal).toLowerCase() !== path.resolve(requested).toLowerCase()) {
+    xdecFail('XDEC_SYMLINK_REJECTED', `xdec root contains symbolic link ancestor: ${requested}`);
+  }
+
+  const manifestFile = assertXdecNoSymlinkChain(rootReal, 'manifest.json');
+  const manifestBytes = readStableRegularFile(manifestFile, XDEC_BRIDGE_LIMITS.maxManifestBytes);
+  const manifestSha256 = xdecSha256(manifestBytes);
+  let manifest;
+  try {
+    manifest = JSON.parse(manifestBytes.toString('utf8'));
+  } catch (error) {
+    xdecFail('XDEC_MANIFEST_INVALID', `Failed to parse xdec manifest.json: ${error.message}`);
+  }
+  if (!manifest || typeof manifest !== 'object' || manifest.schema !== XDEC_MANIFEST_SCHEMA) {
+    xdecFail('XDEC_MANIFEST_INVALID', `manifest.json must declare schema "${XDEC_MANIFEST_SCHEMA}"`);
+  }
+  if (!Array.isArray(manifest.files) || !manifest.files.length || manifest.files.length > XDEC_BRIDGE_LIMITS.maxFiles) {
+    xdecFail('XDEC_MANIFEST_INVALID', `manifest.json must list 1..${XDEC_BRIDGE_LIMITS.maxFiles} files`);
+  }
+
+  const execRel = validateXdecRelativePath(manifest.executable);
+  const specRel = validateXdecRelativePath(manifest.specDir);
+  const typesRel = validateXdecRelativePath(manifest.typesDir);
+  const specDirReal = assertXdecNoSymlinkChain(rootReal, specRel);
+  if (!fs.statSync(specDirReal).isDirectory()) xdecFail('XDEC_DIST_INCOMPLETE', `specDir is not a directory: ${specRel}`);
+  const defaultSpecFileRel = `${specRel}/arm64.xspec`;
+  const specFileRel = manifest.specFile !== undefined && manifest.specFile !== null
+    ? validateXdecRelativePath(manifest.specFile)
+    : (fs.existsSync(path.join(specDirReal, 'arm64.xspec')) ? defaultSpecFileRel : null);
+  const specFileReal = specFileRel ? assertXdecNoSymlinkChain(rootReal, specFileRel) : null;
+  if (specFileReal && !fs.statSync(specFileReal).isFile()) xdecFail('XDEC_DIST_INCOMPLETE', `specFile is not a regular file: ${specFileRel}`);
+  const typesDirReal = assertXdecNoSymlinkChain(rootReal, typesRel);
+  if (!fs.statSync(typesDirReal).isDirectory()) xdecFail('XDEC_DIST_INCOMPLETE', `typesDir is not a directory: ${typesRel}`);
+
+  const relocatable = manifest.typesDirRelocatable === true;
+  if (!relocatable) {
+    const compiledTypes = manifest.compiledTypesDir;
+    if (typeof compiledTypes !== 'string' || !path.isAbsolute(compiledTypes) || compiledTypes.includes('\0')) {
+      xdecFail('XDEC_TYPES_DIR_UNRELOCATABLE', 'Non-relocatable xdec build must declare an existing absolute compiledTypesDir in manifest.json');
+    }
+    let compiledStat;
+    try { compiledStat = fs.statSync(compiledTypes); } catch { compiledStat = null; }
+    if (!compiledStat || !compiledStat.isDirectory()) {
+      xdecFail('XDEC_TYPES_DIR_UNRELOCATABLE', `Hardcoded XDEC_TYPES_DIR is unreachable on this host: ${compiledTypes}`, { compiledTypesDir: compiledTypes });
+    }
+  }
+
+  const verifiedFiles = new Map();
+  for (const row of manifest.files) {
+    if (!row || typeof row !== 'object') xdecFail('XDEC_MANIFEST_INVALID', 'Invalid manifest file entry');
+    const rel = validateXdecRelativePath(row.path);
+    if (verifiedFiles.has(rel)) xdecFail('XDEC_MANIFEST_INVALID', `Duplicate manifest entry: ${rel}`);
+    if (!XDEC_SHA256_RE.test(String(row.sha256 || ''))) xdecFail('XDEC_MANIFEST_INVALID', `Invalid sha256 in manifest for ${rel}`);
+    if (!Number.isSafeInteger(row.bytes) || row.bytes < 0 || row.bytes > XDEC_BRIDGE_LIMITS.maxSingleFileBytes) {
+      xdecFail('XDEC_MANIFEST_INVALID', `Invalid byte length in manifest for ${rel}`);
+    }
+    const resolved = assertXdecNoSymlinkChain(rootReal, rel);
+    const stat = fs.statSync(resolved);
+    if (!stat.isFile()) xdecFail('XDEC_DIST_INCOMPLETE', `Manifest entry is not a regular file: ${rel}`);
+    const data = readStableRegularFile(resolved, XDEC_BRIDGE_LIMITS.maxSingleFileBytes);
+    if (data.length !== row.bytes) {
+      xdecFail('XDEC_PIN_MISMATCH', `File size mismatch for ${rel}: expected ${row.bytes}, got ${data.length}`, {
+        file: rel, expectedBytes: row.bytes, actualBytes: data.length,
+      });
+    }
+    const actualSha = xdecSha256(data);
+    if (actualSha !== row.sha256) {
+      xdecFail('XDEC_PIN_MISMATCH', `SHA-256 mismatch for ${rel}: expected ${row.sha256}, got ${actualSha}`, {
+        file: rel, expectedSha256: row.sha256, actualSha256: actualSha,
+      });
+    }
+    verifiedFiles.set(rel, { path: resolved, bytes: data.length, sha256: actualSha });
+  }
+
+  if (!verifiedFiles.has(execRel)) xdecFail('XDEC_DIST_INCOMPLETE', `Executable "${execRel}" must be verified in manifest.files`);
+  const executablePath = verifiedFiles.get(execRel).path;
+
+  const plugins = {};
+  if (manifest.plugins !== undefined) {
+    if (!manifest.plugins || typeof manifest.plugins !== 'object' || Array.isArray(manifest.plugins)) {
+      xdecFail('XDEC_MANIFEST_INVALID', 'manifest.plugins must be an object mapping plugin names to relative paths');
+    }
+    for (const [name, pRelRaw] of Object.entries(manifest.plugins)) {
+      const pRel = validateXdecRelativePath(pRelRaw);
+      if (!verifiedFiles.has(pRel)) xdecFail('XDEC_DIST_INCOMPLETE', `Plugin "${name}" (${pRel}) must be verified in manifest.files`);
+      plugins[name] = verifiedFiles.get(pRel);
+    }
+  }
+
+  let pyxdecEntry = null;
+  if (manifest.pyxdec !== undefined && manifest.pyxdec !== null) {
+    const pyxRel = validateXdecRelativePath(manifest.pyxdec);
+    if (!verifiedFiles.has(pyxRel)) xdecFail('XDEC_DIST_INCOMPLETE', `pyxdec module "${pyxRel}" must be verified in manifest.files`);
+    pyxdecEntry = verifiedFiles.get(pyxRel);
+  }
+
+  const policyOpts = { policyRoot: options.policyRoot, platform: options.platform };
+  const policyTargets = [executablePath, ...Object.values(plugins).map((p) => p.path)];
+  if (pyxdecEntry) policyTargets.push(pyxdecEntry.path);
+  for (const binPath of policyTargets) {
+    const policy = checkRuntimePolicy4551(binPath, policyOpts);
+    if (policy.state === 'blocked') {
+      xdecFail('RUNTIME_POLICY_BLOCKED_4551', `Windows policy 4551 previously blocked ${binPath}; refusing to retry or relocate`, {
+        winError: 4551, component: policy.component, recordSha256: policy.recordSha256, automaticRetryAllowed: false,
+      });
+    }
+  }
+
+  return {
+    schema: 'ig5-xdec-verified-runtime-v1',
+    bridgeVersion: XDEC_BRIDGE_VERSION,
+    root: rootReal,
+    manifestSha256,
+    executablePath,
+    executableSha256: verifiedFiles.get(execRel).sha256,
+    specDir: specDirReal,
+    specFile: specFileReal,
+    typesDir: typesDirReal,
+    typesDirRelocatable: relocatable,
+    compiledTypesDir: relocatable ? null : manifest.compiledTypesDir,
+    plugins,
+    pyxdecAvailable: Boolean(pyxdecEntry),
+    pyxdecPath: pyxdecEntry ? pyxdecEntry.path : null,
+    pyxdecSha256: pyxdecEntry ? pyxdecEntry.sha256 : null,
+    pyxdecDir: pyxdecEntry ? path.dirname(pyxdecEntry.path) : null,
+    verifiedFileCount: verifiedFiles.size,
+    distributionMode: 'byo-external-only',
+    bundledInPortable: false,
+  };
+}
+
+const names = new Set(['reverse', 'ghidra', 'x64dbg', 'xdec']);
 export function engineId(value) {
   const id = String(value || '').toLowerCase();
   if (!names.has(id)) throw new Error(`Unknown IG5 engine: ${value}`);
@@ -264,8 +523,72 @@ export function runtimeConfiguration(cfg = {}, options = {}) {
   const defaultProjectRoot = host.id === 'darwin-arm64'
     ? path.join(os.homedir(), 'Library', 'Application Support', 'DeepSeek Harness', 'IG5', 'projects')
     : path.join(home, 'projects');
+  const ghidraPack = select('ghidra');
+  const x64dbgPack = select('x64dbg');
+  const xdecRoot = cfg.xdecRoot || process.env.IG5_XDEC_ROOT || null;
+  let xdecPack;
+  if (!xdecRoot) {
+    const builtinSpecDir = ghidraPack?.ghidraHome
+      ? path.join(ghidraPack.ghidraHome, 'Ghidra', 'Processors', 'AARCH64', 'data', 'languages')
+      : null;
+    const builtinDecompilerDll = path.join(PLUGIN_ROOT, 'adapters', 'kernel', 'native', 'ig5_decompiler.dll');
+    const hasBuiltinSleigh = Boolean(
+      ghidraPack?.available
+      && builtinSpecDir && fs.existsSync(builtinSpecDir)
+      && (host.id !== 'win32-x64' || fs.existsSync(builtinDecompilerDll)),
+    );
+    xdecPack = hasBuiltinSleigh ? {
+      engine: 'xdec',
+      source: 'bundled',
+      distributionMode: 'bundled-sleigh-arm64',
+      platform: host.id,
+      available: true,
+      portable: true,
+      readOnly: true,
+      executablePath: '@ig5-builtin-sleigh',
+      specDir: builtinSpecDir,
+      pythonExe: ghidraPack.pythonExe,
+      plugins: {},
+      reason: '内置五代 Sleigh AArch64 / Mach-O64 / Objective-C 只读引擎已就绪（亦可通过 IG5_XDEC_ROOT 挂载外部扩展）。',
+    } : {
+      engine: 'xdec',
+      source: 'byo-external',
+      platform: host.id,
+      available: false,
+      portable: false,
+      readOnly: true,
+      reason: 'Optional BYO xdec root not configured (set IG5_XDEC_ROOT or cfg.xdecRoot)',
+    };
+  } else {
+    try {
+      const verified = validateXdecManifest(xdecRoot, { policyRoot: path.join(home, 'runtime-policy-blocks') });
+      xdecPack = {
+        ...verified,
+        engine: 'xdec',
+        source: cfg.xdecRoot ? 'config' : 'environment',
+        platform: host.id,
+        available: true,
+        portable: false,
+        readOnly: true,
+        manifest: path.join(verified.root, 'manifest.json'),
+        pythonExe: cfg.xdecPythonExe || ghidraPack.pythonExe,
+      };
+    } catch (error) {
+      xdecPack = {
+        engine: 'xdec',
+        source: cfg.xdecRoot ? 'config' : 'environment',
+        platform: host.id,
+        root: path.resolve(String(xdecRoot)),
+        available: false,
+        portable: false,
+        readOnly: true,
+        code: error.code || 'XDEC_UNAVAILABLE',
+        reason: error.message,
+      };
+    }
+  }
   return { host, home, runtimeRoot, reverseProvider, projectRoot: path.resolve(cfg.projectRoot || defaultProjectRoot),
-    ghidra: select('ghidra'), x64dbg: select('x64dbg') };
+    ghidra: ghidraPack, x64dbg: x64dbgPack, xdec: xdecPack };
 }
 
 export function terminateTree(proc, options = {}) {

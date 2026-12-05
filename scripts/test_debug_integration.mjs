@@ -17,7 +17,7 @@ const ctx = { tools: { register(def) { tools.set(def.name, def); return () => to
 const call = (name, args = {}, agent = 'owner-one') => tools.get(name).execute({ target, engine: 'ghidra', ...args }, { agent: { id: agent } });
 const dbg = (op, args = {}, owner) => call('ig5_dbg', { backend: 'x64dbg', op, timeout: 10, ...args }, owner);
 try {
-  apply(ctx, { reverse: false, toolset: 'full', artifactDir: path.join(scratch, 'artifacts'), requestTimeoutMs: 120000 });
+  apply(ctx, { reverse: false, toolset: 'full', approvalMode: 'strict', artifactDir: path.join(scratch, 'artifacts'), requestTimeoutMs: 120000 });
   await call('ig5_open', { path: target, background: false });
   assert.equal((await call('ig5_doctor', { engine: 'x64dbg' })).ok, true);
   let approvalDispatch = false;

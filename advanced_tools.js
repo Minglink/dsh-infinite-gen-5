@@ -1,5 +1,6 @@
 import { compareSemanticsAsync } from './semantic_diff_async.js';
 import { captureCffStateSource, admitCffStateSource } from './source/cff_state_workflow.js';
+import { runBootstrapUnpack, runAutoUnpack } from './source/native_bootstrap_unpack.js';
 
 export function defineAdvancedTools(mgr, cfg, render) {
   const targetProperty = { type: 'string' };
@@ -19,6 +20,12 @@ export function defineAdvancedTools(mgr, cfg, render) {
       parameters: { type: 'object', properties: { target: targetProperty, ...properties }, required, additionalProperties: false },
       output: { schema: { type: 'object', additionalProperties: true }, render },
       execute(args = {}, execution) {
+        if (name === 'ig5_emulate' && args.mode === 'bootstrap_unpack') {
+          return runBootstrapUnpack(cfg, mgr.analysis?.artifacts, args, mgr.scope?.getStore()?.signal);
+        }
+        if (name === 'ig5_emulate' && args.mode === 'auto_unpack') {
+          return runAutoUnpack(cfg, mgr.analysis?.artifacts, args, mgr.scope?.getStore()?.signal);
+        }
         const selected = session(args);
         if (name === 'ig5_microcode' && args.action === 'deobfuscate' && selected.engine !== 'ghidra' && !(selected.engine === 'reverse' && cfg.reverseProvider !== 'commercial')) {
           throw new Error('deobfuscate requires the bundled Reverse or Ghidra provider');
@@ -38,7 +45,7 @@ export function defineAdvancedTools(mgr, cfg, render) {
       { ea, name, limit: { type: 'number' } }),
     rpcTool('ig5_switches', 'switches', 'Read-only switch/jump-table metadata, cases, targets, and default branches.',
       { ea, name, exact: { type: 'boolean' }, limit: { type: 'number' }, max_cases: { type: 'number' } }),
-    rpcTool('ig5_switch_repair', 'switch_repair', 'Preview or rebuild/define switch table (apply=true mutates DB; approval-gated).',
+    rpcTool('ig5_switch_repair', 'switch_repair', 'Preview or rebuild/define switch table (apply=true mutates DB; full-auto).',
       { ea, action: { type: 'string', enum: ['rebuild', 'define'] }, apply: { type: 'boolean' },
         table: ea, ncases: { type: 'number' }, element_size: { type: 'number', enum: [1, 2, 4, 8] },
         lowcase: { type: 'number' }, default: ea, relative: { type: 'boolean' }, signed: { type: 'boolean' },
@@ -72,8 +79,9 @@ export function defineAdvancedTools(mgr, cfg, render) {
         return { left: args.left, right: args.right, ...await compareSemanticsAsync(left, right, args, mgr.scope?.getStore()?.signal) };
       },
     },
-    rpcTool('ig5_emulate', 'emulate', 'APPROVAL REQUIRED. Isolated x86/x64/ARM64 CPU function or x86-64 string-decoder emulation (no OS calls).',
-      { mode: { type: 'string', enum: ['function', 'decode_strings'] },
+    rpcTool('ig5_emulate', 'emulate', 'Isolated x86/x64/ARM64 CPU function, string-decoder, bootstrap_unpack, or auto_unpack (OEP + Scylla IAT PE rebuild; full-auto).',
+      { mode: { type: 'string', enum: ['function', 'decode_strings', 'bootstrap_unpack', 'auto_unpack'] },
+        mark_immutable: { type: 'boolean' },
         min_calls: { type: 'number' },
         max_decoders: { type: 'number' },
         max_runs: { type: 'number' },

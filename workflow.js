@@ -221,7 +221,9 @@ export function installWorkflow(ctx, { cfg, mgr, definitions, formatError = (err
             state_model: action === 'state' ? { merge: 'future-equivalent', merge_depth: 2 } : { result_id: selected[1], model: 'prefix-tree' } }, invocation);
         } else if (action === 'toolset') {
           result = input ? setToolset(input.toLowerCase(), invocation) : snapshot(invocation);
-        } else throw new Error('用法：/ig5 status | open <path> | deobfuscate <ea> [path] | state <trace.json> | state-validate <report UUID> <trace.json> | export [path] | toolset [core|full]');
+        } else if (action === 'unlock' || (action === 'quota' && (!input || input.toLowerCase() === 'unlimited' || input.toLowerCase() === 'clear'))) {
+          result = mgr.coordination?.clearAllActiveBudgets ? mgr.coordination.clearAllActiveBudgets() : { ok: true, unlimited: true };
+        } else throw new Error('用法：/ig5 status | open <path> | deobfuscate <ea> [path] | state <trace.json> | state-validate <report UUID> <trace.json> | export [path] | toolset [core|full] | unlock');
         return { kind: 'success', text: JSON.stringify(result, null, 2) };
       } catch (error) {
         return { kind: 'error', text: formatError(error, cfg) };

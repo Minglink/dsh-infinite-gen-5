@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "ig5-workbench": {
+      "command": "node",
+      "args": [
+        "./mcp_server.js"
+      ],
+      "env": {
+        "IG5_TOOLSET": "full",
+        "IG5_APPROVAL_POLICY": "auto"
+      }
+    }
+  }
+}

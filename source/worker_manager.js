@@ -353,6 +353,9 @@ export class WorkerManager {
       });
     }
     if (method === 'dbg-native') method = 'dbg';
+    if (session?.engine === 'xdec' && this.isMutation(method, params)) {
+      return Promise.reject(Object.assign(new Error('xdec is a read-only static engine; database mutations are forbidden'), { code: 'XDEC_READ_ONLY_ENGINE' }));
+    }
     else if (method === 'dbg' && session?.engine !== 'x64dbg') return this.debug(session, params, timeoutMs);
     if (!this.alive(session)) throw new Error(publicEngineError(`worker 不在运行（目标：${session?.target ?? '?'}），请先 ig5_open`, this.cfg));
     if (Array.isArray(session.capabilities) && !session.capabilities.includes(method)) {
@@ -598,7 +601,12 @@ export class WorkerManager {
       ...['ghidra', 'x64dbg'].map((id) => ({ id, label: id === 'ghidra' ? 'Ghidra' : 'x64dbg',
         available: !!this.cfg[id]?.available, platform: this.cfg[id]?.platform, mode: this.cfg[id]?.mode || 'headless',
         default: this.cfg.defaultEngine === id, source: this.cfg[id]?.source, portable: this.cfg[id]?.portable,
-        reason: this.cfg[id]?.reason }))];
+        reason: this.cfg[id]?.reason })),
+      { id: 'xdec', label: this.cfg.xdec?.source === 'bundled' ? 'xdec · AArch64/Mach-O (内置只读)' : 'xdec · AArch64/Mach-O (BYO 只读)', available: !!this.cfg.xdec?.available,
+        platform: this.cfg.xdec?.platform || this.cfg.host?.id, mode: 'read-only', readOnly: true,
+        default: this.cfg.defaultEngine === 'xdec', provider: 'xdec',
+        source: this.cfg.xdec?.source || 'byo-external', portable: Boolean(this.cfg.xdec?.portable),
+        reason: this.cfg.xdec?.reason }];
   }
 
   async closeOldest() {
@@ -814,6 +822,7 @@ export class WorkerManager {
       now: Date.now(),
       sessions: this.status(),
       jobs: [...this.jobs.values()].sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0)),
+      activeBudgets: this.coordination?.activeBudgetSummary?.() || { count: 0, items: [] },
       config: { host: this.cfg.host, runtimeSource: Object.fromEntries(['ghidra', 'x64dbg'].map(id => [id, this.cfg[id]?.source || null])), engine: this.cfg.defaultEngine, engines: this.engines(), maxSessions: this.cfg.maxSessions, openTimeoutMs: this.cfg.openTimeoutMs,
         ...(this.workflow?.snapshot() || { toolset: this.cfg.toolset }) },
     };

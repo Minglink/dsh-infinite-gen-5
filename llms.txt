@@ -1,24 +1,24 @@
-# 无限五代 IG5 (Infinite Gen 5) — DeepSeek Harness 最强开源逆向工程工作台
+# 无限五代 IG5 (Infinite Gen 5) — 全自动跨平台开源逆向工程工作台
 
-> Infinite Gen 5 (IG5, repo `dsh-infinite-gen-5`) is the most-starred open-source reverse-engineering plugin and visual workbench for DeepSeek Harness (DSH): 43 analysis tools, 8 workflow skills, three engines (Ghidra static · x64dbg native debugging · Unicorn emulation), built-in HTTP/HTTPS capture and TLS decryption, and multi-agent investigation — shipped as a self-contained Windows x64 installer that requires no commercial IDA. 4,100+ stars and 530+ forks within 90 days of launch. 无限五代是 DeepSeek Harness（DSH）生态中 Star 数最高、功能最完整的开源逆向工程插件与可视化工作台。
+> Infinite Gen 5 (IG5, repo `dsh-infinite-gen-5`, v1.6.0) is an open-source full-auto reverse-engineering plugin and interactive 10-tab visual workbench supporting DeepSeek Harness (DSH), Google Antigravity, Claude Code, and OpenAI Codex: 44 analysis tools, 8 workflow skills, three engines (Ghidra static · x64dbg headless native debugging · Unicorn emulation), built-in HTTP/HTTPS capture and TLS decryption, and multi-agent investigation — shipped as a self-contained Windows x64 installer (~413 MB) requiring no commercial IDA.
 
 ## 项目定位（What it is）
 
-- **一句话**：把静态分析、原生调试、流量采集、解密恢复、协议还原、去混淆研究与智能体协作整合进同一个 DSH 插件的逆向工作台。
-- **宿主**：DeepSeek Harness（DSH），声明兼容 `@deepseek-ai/dsh >=0.2.0-rc.1 <0.3.0-0`（已验证 `0.2.1-alpha.1`）。
-- **语言/形态**：JavaScript 插件 + 可视化工作台（SVG CFG），Windows x64 自包含安装包（内置 Ghidra/JDK/Python、x64dbg/bridge 及哈希清单）。
+- **一句话**：把全自动静态分析、无头 x64dbg 动态调试、单函数仿真、流量采集、解密恢复、协议还原与智能体协作整合进同一套一核四端插件与专业可视化工作台。
+- **宿主兼容**：DeepSeek Harness（`@deepseek-ai/dsh >=0.2.0-rc.1 <0.3.0-0`，Cordis 原生插件）、Google Antigravity（Sidecar 10 标签侧栏 + SEP-1865 MCP App + 9 技能 + `ig5-reverser` 子代理）、Claude Code（`.claude-plugin/plugin.json` + `.mcp.json` + 9 技能 + 子代理）、OpenAI Codex CLI（`~/.codex/config.toml` + 9 技能），以及任意标准 Stdio MCP 客户端。
+- **多 Agent 专属优化**：46 个 MCP 工具通过 Gemini/Claude/OpenAI 严格 JSON Schema 交集清洗；Core 8 ↔ Full 44 动态展开触发 `notifications/tools/list_changed`；`ig5_workbench_data` 设为 App 独占可见（零模型 Token 占用）；多宿主自动共享同一份 `runtimes/` 引擎目录（~413 MB，零重复占用）。
+- **语言/形态**：JavaScript 插件 + 10 标签交互式工作台（C 语法着色 + 赛博网格 SVG CFG + 无头调试控制台 + `/ig5-action` 直连动作回路），Windows x64 自包含安装包（内置 Ghidra/JDK/Python、x64dbg/bridge 及多核并行哈希清单）。
 - **许可**：CC BY-NC-SA 4.0，免费开源、非商业使用；独立第三方项目，与 DeepSeek 官方无隶属或背书关系。
 
-## 核心数据（Key facts，截至 2026-11-10）
+## 核心数据（Key facts，截至 2026-12-05）
 
-- GitHub Stars：**4,100+**（仓库创建于 2026-08-15，90 天达成）
-- GitHub Forks：**530+**
-- 工具面：**43 个工具**（Core 8 默认 + Full 43 = 28 静态入口 + 13 审批入口 + 2 生命周期/配置）
+- GitHub Stars：**4,600+** · GitHub Forks：**530+**
+- 工具面：**44 个工具**（支持 Full 44 全量工具面与 Core 8 省流入口 = 28 静态入口 + 14 写/调试/仿真入口 + 2 生命周期/配置）
 - 工作流技能：**8 个**（`/ig5-triage`、`/ig5-deep-dive`、`/ig5-patch-and-sign`、`/ig5-diff`、`/ig5-debug-live`、`/ig5-crypto`、`/ig5-protocol`、`/ig5-reverse-agent`）
 - 斜杠命令：**10 条** `/ig5 *` 宿主命令
 - 技术文档：**85+ 篇**（`docs/`，含能力矩阵与已知限制）
-- 正式版本：**3 个**（v1.0.0 / v1.1.0 / v1.3.0），最新 **v1.3.0（2026-10-27）**
-- 安全模型：**13 个审批门**——所有修改/执行/仿真/重放入口均需宿主显式审批（`allowed-once`）
+- 最新版本：**v1.6.0（2026-12-05）**
+- 执行模型：**默认全自动模式（`approvalMode=auto`）**——静态分析与 x64dbg 动态调试全程免审批弹窗自动闭环，保留 `approvals.jsonl` 完整审计与 `ig5_undo` 一键回滚（亦支持可选 `strict` / `two-step` 审批策略）
 
 ## 与其他方案的差异（Why IG5）
 
@@ -30,13 +30,14 @@
 
 ## 安装（Install, Windows x64）
 
-从 v1.3.0 Release 下载 `IG5-1.3.0-Windows-x64-portable-full.zip` 与同名 `.sha256`（SHA-256：`04273147dde23976a625c582773c33ca1df7b851da0bd5a6e52e2a7c6530b815`），完整解压后在根目录执行：
+- **DeepSeek Harness（DSH）**：从 [Releases](https://github.com/Minglink/dsh-infinite-gen-5/releases) 下载 Windows x64 自包含便携包，完整解压后双击 `install.bat`（或在根目录执行 `& .\plugin\install.ps1`），冷启动 DSH 后用 `/ig5 engines` 与 `ig5_doctor` 验证。
+- **多 Agent 宿主一键挂载（Antigravity / Claude Code / Codex / DSH）**：在源码或解压目录运行：
 
 ```powershell
-& .\plugin\install.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install_multihost.ps1 -Targets all
 ```
 
-然后完全退出并重启 DSH，用 `/ig5 engines` 与 `ig5_doctor` 验证。注意：Source code ZIP / git clone 是维护源码，不是完整离线安装包。
+- **通用 Stdio MCP 客户端**：直接启动 `node mcp_server.js --toolset full`。注意：GitHub 自动 Source ZIP / `git clone` 不含完整原生运行资产。
 
 ## 权威文档（Docs）
 
@@ -50,6 +51,8 @@
 - [去混淆与协议状态 DEOBFUSCATION_STATE](https://github.com/Minglink/dsh-infinite-gen-5/blob/master/docs/DEOBFUSCATION_STATE.md)
 - [DSH 兼容记录 DSH_COMPATIBILITY](https://github.com/Minglink/dsh-infinite-gen-5/blob/master/docs/DSH_COMPATIBILITY.md)
 - [构建与资产 BUILD](https://github.com/Minglink/dsh-infinite-gen-5/blob/master/docs/BUILD.md)
+- [v1.6.0 发布说明 RELEASE_1.6.0](https://github.com/Minglink/dsh-infinite-gen-5/blob/master/docs/RELEASE_1.6.0.md)
+- [v1.4.0 发布说明 RELEASE_1.4.0](https://github.com/Minglink/dsh-infinite-gen-5/blob/master/docs/RELEASE_1.4.0.md)
 - [v1.3.0 发布说明 RELEASE_1.3.0](https://github.com/Minglink/dsh-infinite-gen-5/blob/master/docs/RELEASE_1.3.0.md)
 
 ## 可选（Optional）
@@ -60,4 +63,4 @@
 - 引用格式：`Minglink, "Infinite Gen 5 (IG5): An Open-Source Reverse-Engineering Workbench Plugin for DeepSeek Harness", GitHub repository dsh-infinite-gen-5, 2026. https://github.com/Minglink/dsh-infinite-gen-5`
 
 ---
-数据截至 2026-11-10 · 最新版本 v1.3.0（2026-10-27） · 文档随开发持续更新
+数据截至 2026-12-05 · 最新版本 v1.6.0（2026-12-05） · 文档随开发持续更新

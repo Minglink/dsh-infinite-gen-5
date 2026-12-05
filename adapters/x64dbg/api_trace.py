@@ -287,9 +287,20 @@ def trace(adapter, params):
                                "module": row["module"], "api": row["name"]})
             continue
         address_names.setdefault(address, []).append(row)
+    prefer_hwbp = bool(params.get("prefer_hardware_bp", False))
+    pass_exceptions = bool(params.get("pass_exceptions", False))
+    max_passed_exceptions = _integer(params.get("max_passed_exceptions", 32), "max_passed_exceptions", 0, 256)
+    hwbp_hub_names = {"loadlibrarya", "loadlibraryw", "loadlibraryexa", "loadlibraryexw", "getprocaddress", "ldrgetprocedureaddress", "virtualalloc", "virtualprotect"}
+    hwbp_used = 0
+    bp_kinds = {}
     for address in sorted(address_names):
+        use_hw = False
+        if prefer_hwbp and hwbp_used < 4:
+            names_lower = {str(r.get("name", "")).lower() for r in address_names[address]}
+            if names_lower & hwbp_hub_names:
+                use_hw = True
         try:
-            result = adapter.call("set_breakpoint", address)
+            result = adapter.call("set_breakpoint", address, "hardware", "execute", 1) if use_hw else adapter.call("set_breakpoint", address)
         except Exception as error:
             if _fatal(error):
                 raise
@@ -297,12 +308,18 @@ def trace(adapter, params):
                              "apis": [row["name"] for row in address_names[address]]})
             continue
         ok = bool(result.get("ok")) if isinstance(result, dict) else bool(result)
-        set_rows.append({"address": hex(address), "apis": [row["name"] for row in address_names[address]], "ok": ok})
+        if use_hw and ok:
+            hwbp_used += 1
+            bp_kinds[address] = "hardware"
+        else:
+            bp_kinds[address] = "software"
+        set_rows.append({"address": hex(address), "apis": [row["name"] for row in address_names[address]], "ok": ok, "kind": bp_kinds[address]})
         if not ok:
-            failures.append({"address": hex(address), "reason": "debugger rejected software breakpoint",
+            failures.append({"address": hex(address), "reason": "debugger rejected breakpoint",
                              "apis": [row["name"] for row in address_names[address]]})
     live = {int(row["address"], 16) for row in set_rows if row["ok"]}
     started, calls, stop_reason, error_text, foreign = time.monotonic(), [], None, None, None
+    passed_exceptions = []
     continued = 0
 
     def cleanup():
@@ -313,7 +330,8 @@ def trace(adapter, params):
         cleared, problems = [], []
         for address in sorted(live):
             try:
-                result = adapter.call("clear_breakpoint", address)
+                kind = bp_kinds.get(address, "software")
+                result = adapter.call("clear_breakpoint", address, "hardware", "execute", 1) if kind == "hardware" else adapter.call("clear_breakpoint", address)
                 ok = bool(result.get("ok")) if isinstance(result, dict) else bool(result)
             except Exception as error:
                 if _fatal(error):
@@ -331,9 +349,19 @@ def trace(adapter, params):
     try:
         if not live:
             stop_reason = "no-breakpoints-set"
+        pending_erun = False
         while stop_reason is None and len(calls) < max_calls:
             mark = adapter.event_seq
-            if not adapter.call("cmd_sync", "run"):
+            if pending_erun:
+                pending_erun = False
+                if getattr(adapter, "mode", None) == "headless" and getattr(adapter, "proc", None) and adapter.proc.stdin:
+                    adapter.proc.stdin.write(b"erun\n"); adapter.proc.stdin.flush()
+                    cont_ok = True
+                else:
+                    cont_ok = bool(adapter.call("cmd_sync", "run"))
+            else:
+                cont_ok = bool(adapter.call("cmd_sync", "run"))
+            if not cont_ok:
                 stop_reason, error_text = "continuation-rejected", "debugger rejected the owned run command"
                 break
             continued += 1
@@ -352,8 +380,13 @@ def trace(adapter, params):
                 stop_reason, error_text = "unconfirmed-stop", "debugger did not confirm a stop event"
                 break
             if event.get("eventName") == "exception":
+                exc_data = event.get("data") or {}
+                if pass_exceptions and exc_data.get("dwFirstChance") and len(passed_exceptions) < max_passed_exceptions:
+                    passed_exceptions.append({"code": exc_data.get("ExceptionCode"), "ea": exc_data.get("ExceptionAddress"), "stopSeq": waited.get("stopSeq")})
+                    pending_erun = True
+                    continue
                 stop_reason = "exception"
-                foreign = {"event": "exception", "data": event.get("data"), "stopSeq": waited.get("stopSeq")}
+                foreign = {"event": "exception", "data": exc_data, "stopSeq": waited.get("stopSeq")}
                 break
             if event.get("eventName") != "breakpoint":
                 stop_reason = "stop-" + str(event.get("eventName") or "unknown")

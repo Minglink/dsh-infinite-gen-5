@@ -580,6 +580,7 @@ test('[P1 #4, #5, #6] status human message keeps cancel latch; 256+ compaction r
       projectRoot: path.join(pubDir, 'projects'),
       stateRoot: path.join(pubDir, 'state'),
       toolset: 'full',
+      approvalMode: 'strict',
     });
     const publicInvoke = async (name, args, signal = new AbortController().signal) => {
       const pre = pubEvents.get('tools/pre-execute');

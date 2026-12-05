@@ -342,7 +342,11 @@ function chargeWithCleanupPolicy(state, agentId, classification, allowTakeover =
     const available = state.budget.limit - state.budget.used - reserved;
     if (available < 1) {
       const reserveNote = reserved > 0 ? ` (${reserved} call(s) reserved exclusively for owner resource cleanup)` : '';
-      fail('IG5_SHARED_BUDGET_EXHAUSTED', `Shared parent/child IG5 call budget exhausted${reserveNote}; only collaboration status and owner cleanup remain available`);
+      fail('IG5_SHARED_BUDGET_EXHAUSTED', `Shared parent/child IG5 call budget exhausted${reserveNote}; only collaboration status and owner cleanup remain available (a direct human turn or IG5 Workbench can unlock unlimited calls via ig5_profile {collaboration:{action:"clear"}} without opening a new session)`, {
+        recoveryActions: [
+          'In a direct human turn or via IG5 Workbench, call ig5_profile {collaboration:{action:"clear"}} to unlock unlimited tool calls in this session, or {collaboration:{action:"extend",max_calls:5000}} to raise the cap.',
+        ],
+      });
     }
     if (needsNewReserve && available < 2) {
       fail('BUDGET_INSUFFICIENT_FOR_CLEANUP_RESERVE', 'Remaining shared IG5 budget cannot cover both resource acquisition and its mandatory cleanup stop; refusing resource acquisition');
@@ -451,9 +455,15 @@ export class DelegationControl {
       const ids = this.lineage(agent), rootId = ids.at(-1);
       const state = this.store.readInvestigationRecords()[key(rootId)];
       if (state) validateState(state, rootId);
+      const control = state?.control || { generation: 0, cancelledGeneration: null, cancelReason: null, cancelAcceptedAt: null };
+      const cancelled = control.cancelledGeneration !== null && control.cancelledGeneration >= control.generation;
       return { ...result, status: 'available', code: 'SESSION_LINEAGE_AVAILABLE', retryable: false,
-        lineageDepth: ids.length, budget: state?.budget ? { active: true, used: state.budget.used, ...(state.budget.reserved ? { reserved: state.budget.reserved } : {}), limit: state.budget.limit } : { active: false },
-        recoveryActions: [] };
+        lineageDepth: ids.length,
+        budget: state?.budget ? { active: true, used: state.budget.used, ...(state.budget.reserved ? { reserved: state.budget.reserved } : {}), limit: state.budget.limit } : { active: false },
+        control: { rootId, generation: control.generation, cancelled, cancelReason: control.cancelReason || null, cancelAcceptedAt: control.cancelAcceptedAt || null },
+        recoveryActions: cancelled
+          ? ['Root session cancellation is active; resume in a direct-human turn via ig5_profile {collaboration:{action:"resume"}} (or switch ig5_profile {toolset:"full"} then ig5_workspace {workspace:{action:"root-control",root:{controlAction:"resume"}}}).']
+          : [] };
     } catch (error) {
       const code = error.code === 'AGENT_LINEAGE_UNAVAILABLE' ? error.reason
         : ['STORE_CORRUPT', 'STORE_SCHEMA_MISMATCH', 'DELEGATION_STORE_CORRUPT'].includes(error.code) ? 'DELEGATION_STORE_CORRUPT' : 'SESSION_METADATA_UNAVAILABLE';
@@ -461,20 +471,82 @@ export class DelegationControl {
         recoveryActions: error.recoveryActions || ['Inspect the original host session and retained ledger; do not recreate or reset shared accounting.'] };
     }
   }
-  budget(agent, input) {
-    if (!input || Object.keys(input).some(k => !['action', 'max_calls'].includes(k)) || !['start', 'status'].includes(input.action)) fail('INVALID_ARGUMENT', 'collaboration action must be start or status');
+  budget(agent, input, { directHuman = false, allowLocalFallback = false } = {}) {
+    if (!input || Object.keys(input).some(k => !['action', 'max_calls'].includes(k)) || !['start', 'status', 'clear', 'extend'].includes(input.action)) {
+      fail('INVALID_ARGUMENT', 'collaboration action must be start, status, clear, or extend');
+    }
     return this.transaction(agent, (state, ids) => {
       if (input.action === 'start') {
         if (ids.length !== 1) fail('BUDGET_OWNER_REQUIRED', 'Only the root agent may establish the shared IG5 budget');
-        if (!Number.isSafeInteger(input.max_calls) || input.max_calls < 1 || input.max_calls > 1000) fail('INVALID_ARGUMENT', 'max_calls must be 1..1000');
-        if (state.budget) fail('BUDGET_ALREADY_STARTED', 'Shared budget already exists; it cannot be reset or enlarged by another tool call');
+        if (!Number.isSafeInteger(input.max_calls) || input.max_calls < 1 || input.max_calls > 100000) fail('INVALID_ARGUMENT', 'max_calls must be 1..100000');
+        if (state.budget) fail('BUDGET_ALREADY_STARTED', 'Shared budget already exists; it cannot be reset or enlarged by another start call (direct human turn may use action=clear or action=extend)');
         state.budget = { limit: input.max_calls, used: 0, reserved: 0, byAgent: {} };
+      } else if (input.action === 'clear') {
+        if (input.max_calls !== undefined) fail('INVALID_ARGUMENT', 'clear does not accept max_calls');
+        if (!directHuman || ids.length !== 1) fail('BUDGET_HUMAN_AUTHORITY_REQUIRED', 'Clearing an active shared budget requires a direct human turn or Workbench action on the root session');
+        const previous = state.budget ? structuredClone(state.budget) : null;
+        state.budget = null;
+        if (state.cleanupReservations) {
+          for (const res of Object.values(state.cleanupReservations)) {
+            if (res && res.status === 'active') res.reservedCalls = 0;
+          }
+        }
+        return { rootId: state.rootId, active: false, unlimited: true, clearedPreviousBudget: previous,
+          scope: 'all IG5 tool dispatches across this root and descendants', persistent: true, statusExempt: true,
+          note: 'Shared call cap cleared; this conversation now has unlimited IG5 tool calls.' };
+      } else if (input.action === 'extend') {
+        if (!directHuman || ids.length !== 1) fail('BUDGET_HUMAN_AUTHORITY_REQUIRED', 'Extending an active shared budget requires a direct human turn or Workbench action on the root session');
+        if (!Number.isSafeInteger(input.max_calls) || input.max_calls < 1 || input.max_calls > 100000) fail('INVALID_ARGUMENT', 'max_calls must be 1..100000');
+        if (!state.budget) {
+          state.budget = { limit: input.max_calls, used: 0, reserved: 0, byAgent: {} };
+        } else {
+          const minRequired = state.budget.used + (state.budget.reserved || 0) + 1;
+          state.budget.limit = Math.max(input.max_calls, minRequired);
+        }
       } else if (input.max_calls !== undefined) fail('INVALID_ARGUMENT', 'status does not accept max_calls');
       const reserved = state.budget?.reserved || 0;
-      return { rootId: state.rootId, active: !!state.budget, ...(state.budget || {}),
+      return { rootId: state.rootId, active: !!state.budget, unlimited: !state.budget, ...(state.budget || {}),
         ...(state.budget ? { reserved, availableForOrdinaryCalls: state.budget.limit - state.budget.used - reserved } : {}),
         scope: 'all IG5 tool dispatches across this DSH root and descendants', persistent: true,
-        statusExempt: true, note: 'Activation/status are control-plane queries. Resource acquisition pre-reserves owner cleanup inside max_calls without enlarging the cap. Failed dispatched calls count; exhausted calls do not run.' };
+        statusExempt: true, note: 'Default is unlimited (active=false). Do NOT start a cap unless explicitly requested for bounded benchmarks. Direct human turn or Workbench may call action=clear to restore unlimited calls.' };
+    }, { allowLocalFallback });
+  }
+  /** Summarize or unlock all active root budgets for the Workbench UI control plane. */
+  activeBudgetSummary() {
+    try {
+      const records = this.store.readInvestigationRecords() || {};
+      const active = [];
+      for (const rec of Object.values(records)) {
+        if (rec && typeof rec === 'object' && rec.budget) {
+          active.push({
+            rootId: rec.rootId,
+            limit: rec.budget.limit,
+            used: rec.budget.used,
+            reserved: rec.budget.reserved || 0,
+            exhausted: rec.budget.used + (rec.budget.reserved || 0) >= rec.budget.limit,
+          });
+        }
+      }
+      return { count: active.length, items: active.slice(0, 16) };
+    } catch {
+      return { count: 0, items: [] };
+    }
+  }
+  clearAllActiveBudgets() {
+    return this.store.updateInvestigationRecords(records => {
+      let cleared = 0;
+      for (const rec of Object.values(records)) {
+        if (rec && typeof rec === 'object' && rec.budget) {
+          rec.budget = null;
+          if (rec.cleanupReservations) {
+            for (const res of Object.values(rec.cleanupReservations)) {
+              if (res && res.status === 'active') res.reservedCalls = 0;
+            }
+          }
+          cleared += 1;
+        }
+      }
+      return { ok: true, action: 'clear', unlimited: true, clearedSessions: cleared, note: 'All session tool-call caps have been cleared; IG5 tool calls are now unlimited.' };
     });
   }
   /** Read-only planning hint. Dispatch remains the sole authority that charges the shared budget. */
@@ -557,12 +629,13 @@ export class DelegationControl {
     // Legacy fixture/service callers have no session metadata. They cannot opt
     // into controlled delegation. Real DSH descendants with missing parents fail.
     if (!agent?.session?.header) return null;
-    if (name === 'ig5_profile' && args?.collaboration !== undefined) return null;
+    if (name === 'ig5_profile' && (args?.collaboration !== undefined
+      || (args?.toolset !== undefined && Object.keys(args).every(k => k === 'toolset' || k === 'engine')))) return null;
     const classification = classifyManagedResourceCall(name, args);
     return this.transaction(agent, state => {
       const control = state.control;
       if (control && control.cancelledGeneration !== null && control.cancelledGeneration >= control.generation && classification.kind !== 'cleanup') {
-        fail('IG5_CANCELLED_BEFORE_DISPATCH', `Root session cancellation (${control.cancelReason || 'cancelled'}) is active; new business dispatches are blocked until human resume`);
+        fail('IG5_CANCELLED_BEFORE_DISPATCH', `Root session cancellation (${control.cancelReason || 'cancelled'}, root=${state.rootId}, at=${control.cancelAcceptedAt || 'unknown'}) is active; new business dispatches are blocked until human resume via ig5_profile {collaboration:{action:"resume"}}`);
       }
       if (!state.budget && classification.kind === 'ordinary') return null;
       return chargeWithCleanupPolicy(state, agent.id, classification, args?.control === 'takeover');
@@ -669,7 +742,10 @@ export class DelegationControl {
     const opSlot = `${callerId}:${requestKey || randomUUID()}`;
     const stepLockKey = investigationId && experimentId && Number.isSafeInteger(stepIndex)
       ? `${investigationId}:${experimentId}:${stepIndex}` : null;
+    const isPureToolsetSwitch = tool === 'ig5_profile' && cleanArgs?.toolset !== undefined
+      && Object.keys(cleanArgs).every(k => k === 'toolset' || k === 'engine');
     const isExemptControlCall = (tool === 'ig5_profile' && cleanArgs?.collaboration !== undefined)
+      || isPureToolsetSwitch
       || (tool === 'ig5_workspace' && cleanArgs?.workspace?.action === 'root-control'
         && ['cancel', 'resume'].includes(cleanArgs?.workspace?.root?.controlAction));
 
@@ -699,7 +775,7 @@ export class DelegationControl {
       // 3) Check live cancellation state before charging new business calls.
       const isCleanup = classification.kind === 'cleanup';
       if (!isCleanup && !isExemptControlCall && state.control.cancelledGeneration !== null && state.control.cancelledGeneration >= state.control.generation) {
-        fail('IG5_CANCELLED_BEFORE_DISPATCH', `Root session cancellation (${state.control.cancelReason || 'cancelled'}) is active; new business dispatches are blocked until explicit resume`);
+        fail('IG5_CANCELLED_BEFORE_DISPATCH', `Root session cancellation (${state.control.cancelReason || 'cancelled'}, root=${state.rootId}, at=${state.control.cancelAcceptedAt || 'unknown'}) is active; new business dispatches are blocked until explicit resume via ig5_profile {collaboration:{action:"resume"}}`);
       }
       // 4) Run caller-supplied current precondition check ONLY for genuinely new operations.
       if (typeof checkPreconditions === 'function') checkPreconditions();

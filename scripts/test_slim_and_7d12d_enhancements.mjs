@@ -410,10 +410,10 @@ print('OK')
   }
 });
 
-test('Phase 4: v1.4.0 version alignment, build_slim_donor.ps1 presence, and runtime_pack companion/portable helpers', () => {
+test('Phase 4+: v1.4+ version alignment, build_slim_donor.ps1 presence, and runtime_pack companion/portable helpers', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '1.4.0');
-  assert.equal(pkg.dsh.version, '1.4.0');
+  assert.equal(pkg.version, pkg.dsh.version);
+  assert.match(pkg.version, /^1\.[4-9]\.\d+$|^[2-9]\.\d+\.\d+$/);
   assert.ok(fs.existsSync(path.join(REPO_ROOT, 'docs', 'RELEASE_1.4.0.md')));
   assert.ok(fs.existsSync(path.join(REPO_ROOT, 'scripts', 'build_slim_donor.ps1')));
   const slimScript = fs.readFileSync(path.join(REPO_ROOT, 'scripts', 'build_slim_donor.ps1'), 'utf8');

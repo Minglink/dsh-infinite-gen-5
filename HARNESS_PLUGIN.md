@@ -1,8 +1,8 @@
-# DeepSeek Harness Plugin — 无限五代 / dsh-infinite-gen-5（v1.4.0）
+# DeepSeek Harness & Multi-Host Plugin — 无限五代 / dsh-infinite-gen-5（v1.6.0）
 
-统一 Reverse / Ghidra 静态分析、x64dbg 无头调试、HTTP/HTTPS采集与离线数据分析工作台。完整目录为 44 个工具（含 14 个审批门）、默认注册 Core 8 与八个原生技能。调查恢复按现有会话范围提供静态、无目标执行上下文；workspace 会更新任务存储，recovery 会写报告；工具说明、会话流卡片与技能保留各自职责。
+统一 Reverse / Ghidra / 内置 xdec 静态分析、x64dbg 无头调试、Unipacker+Scylla 智能脱壳、HTTP/HTTPS 采集与离线数据分析工作台。完整目录为 44 个工具（含 14 个默认免审批全自动修改/动态执行入口，自动记入审计流水）、默认全自动无限调用额度与八个原生技能。调查恢复按现有会话范围提供静态、无目标执行上下文；workspace 会更新任务存储，recovery 会写报告；工具说明、会话流卡片与技能保留各自职责。
 
-当前 1.4.0 的减重增效、分层精简发行包与伴随合规源码包说明见 [1.4.0 版本说明](docs/RELEASE_1.4.0.md)；历史 1.3.0 边界见 [1.3.0 版本说明](docs/RELEASE_1.3.0.md)。上文“静态”不表示所有操作只读。
+当前 1.6.0 的一核四端跨宿主 MCP 架构与五大能力支柱说明见 [1.6.0 版本说明](docs/RELEASE_1.6.0.md)；历史 1.4.0/1.3.0 边界见 [1.4.0 版本说明](docs/RELEASE_1.4.0.md) 与 [1.3.0 版本说明](docs/RELEASE_1.3.0.md)。上文“静态”不表示所有操作只读。
 
 ## 接入架构
 

@@ -13,6 +13,10 @@ const operations = [
   ['function-context', 'ig5_decompile', 'decompile', 'dossier', 'opened static target + function', 'function dossier', 'read-only', 'static'],
   ['read-bytes', 'ig5_bytes', 'bytes', null, 'opened static target + range', 'bytes', 'read-only', 'static'],
   ['project-path', 'ig5_ir', null, 'project', 'byte-bound explicit path', 'projection report', 'bounded analysis', 'static'],
+  ['xdec-decompile-arm64', 'ig5_ir', null, 'xdec', 'verified BYO IG5_XDEC_ROOT + AArch64 ELF64 or Mach-O64', 'read-only C/ObjC decompilation with isolated staging', 'read-only', 'static'],
+  ['vm-ir-devirt', 'ig5_ir', null, 'devirt', 'ig5-vm-ir-v1 + optional differential vectors', 'devirtualized C + bounded return/memory vector verification', 'offline analysis', 'data'],
+  ['cff-specialize', 'ig5_workspace', null, 'cff-specialize', 'committed typed-microcode-source HighFunction SSA', 'read-only (block, StateKey) residual CFG & back-edges', 'offline analysis', 'data'],
+  ['bootstrap-unpack', 'ig5_emulate', null, 'bootstrap_unpack', 'authorized PE/ELF64 + entry ea', 'Unicorn dirty-write overlay_ref with strict page permissions', 'approved target execution', 'data'],
   ['read-recording', 'ig5_recovery', null, 'observations', 'committed recording UUID/SHA', 'observation report', 'offline read', 'data'],
   ['record-execution', 'ig5_dbg', 'dbg-native', 'record_trace', 'authorized target + current run/stop', 'recording', 'approved target execution', 'debug'],
   ['debug-scenario', 'ig5_dbg', 'dbg-native', 'start', 'registered component + runtime scenario (args/cwd/trigger)', 'stop receipt + regs/readmem observations (launch-only; live PID attach is not implemented)', 'approved target execution + pre-reserved owner stop', 'debug'],
@@ -54,7 +58,7 @@ export function capabilityCatalog(mgr, cfg, { engine, ownQueue = false } = {}) {
   const engines = mgr.engines?.() || [];
   const entries = [];
   for (const [operation, tool, method, mode, inputs, returns, sideEffects, lane] of operations) {
-    let candidates = lane === 'static' ? engines.filter(e => e.id !== 'x64dbg' && (!engine || e.id === engine))
+    let candidates = lane === 'static' ? engines.filter(e => e.id !== 'x64dbg' && (!engine || e.id === engine) && (operation !== 'write-comment' || e.readOnly !== true))
       : lane === 'debug' ? engines.filter(e => e.id === 'x64dbg') : [{ id: lane, provider: lane === 'data' ? 'node' : 'lcm', available: lane !== 'history' || !!mgr.memory }];
     if (lane === 'debug') candidates = [...candidates, ...sessions.filter(s => s.engine === 'x64dbg' && s.executionLocation?.kind === 'vmci-guest' && mgr.alive?.(s))
       .map(s => ({ id: 'x64dbg', provider: 'x64dbg', guestSession: s }))];

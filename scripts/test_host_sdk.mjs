@@ -637,6 +637,17 @@ try {
   assert.equal(commandEvents.filter(event => event.type === 'command/run').length, 3);
   pass('Actual /ig5 command lifecycle works; unsupported write commands are rejected');
   if (!outputFailures.length) pass('Actual status/profile canonical outputs pass installed DSH output validation');
+  // 1) Verify v1.5.0 default Full-Auto mode in real DSH SDK (even when approvalOutcome === 'rejected', simulating danger-full-access)
+  const autoRename = await execute('ig5_rename', minimal(schemas.find(item => item.name === 'ig5_rename').parameters));
+  assert.equal(autoRename.isError, true);
+  assert.match(JSON.stringify(autoRename), /worker 不在运行/, 'Default full-auto mode must bypass manual approval popup and reach the inert body');
+  assert.equal(approvals.length, 0, 'Default full-auto mode must not invoke DSH approval.request');
+  pass('Default Full-Auto mode dispatches write/debug tools in DSH without blocking on approval popups');
+  // 2) Remount with explicit approvalMode: 'strict' to verify all 14 opt-in strict approval seams remain intact
+  await owner.dispose();
+  owner = context.plugin(plugin, { reverse: false, toolset: 'core', approvalMode: 'strict', artifactDir: path.join(runRoot, 'artifacts'), projectRoot: path.join(runRoot, 'projects'), stateRoot: path.join(runRoot, 'state') });
+  await owner;
+  assert.equal((await context.commands.execute(a, '/ig5 toolset full', [], new AbortController().signal)).result.kind, 'success');
   for (const name of writeNames) {
     const schema = schemas.find(item => item.name === name); assert(schema, `Write schema ${name}`);
     const result = await execute(name, minimal(schema.parameters));

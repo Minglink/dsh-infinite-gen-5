@@ -1,0 +1,17 @@
+{
+  "name": "ig5-workbench",
+  "displayName": "无限五代 IG5 · 逆向工程工作台",
+  "version": "1.6.0",
+  "description": "开源全链路逆向工程工作台与 MCP App：集成 Ghidra 静态分析、x64dbg 无头调试、Unicorn 仿真、HTTP/HTTPS 采集、加解密/协议还原、8 大工作流技能与侧边栏 SVG CFG 可视化视图。",
+  "logo": "assets/logo.svg",
+  "author": {
+    "name": "Minglink",
+    "url": "https://github.com/Minglink"
+  },
+  "repository": "https://github.com/Minglink/dsh-infinite-gen-5",
+  "suggestedPrompts": [
+    "运行 ig5_doctor 检查当前逆向引擎就绪状态，并打开 IG5 逆向工作台面板",
+    "使用 ig5-triage 技能对二进制样本做只读静态分诊，提取关键导入、字符串与候选核心函数",
+    "展开 IG5 Full 工具面，结合 ig5_decompile (dossier) 与 ig5_crypto 分析目标中的加密与协议逻辑"
+  ]
+}

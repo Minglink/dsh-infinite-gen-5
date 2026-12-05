@@ -62,6 +62,10 @@ SECTION_NAMES = {
     '.nsp0': ('NsPack', 'compressor'), '.nsp1': ('NsPack', 'compressor'), '.nsp2': ('NsPack', 'compressor'), 'nsp0': ('NsPack', 'compressor'), 'nsp1': ('NsPack', 'compressor'), 'nsp2': ('NsPack', 'compressor'),
     'pec2to': ('PECompact', 'compressor'), 'pec2mo': ('PECompact', 'compressor'),
     '.rlpack': ('RLPack', 'compressor'), '.y0da': ("Yoda's Protector", 'protector'), '.yp': ("Yoda's Protector", 'protector'),
+    '.sedata': ('Safengine/Shielden', 'protector'), '.sforce': ('Safengine/Shielden', 'protector'),
+    '.shield': ('Safengine/Shielden', 'protector'), '.se_text': ('Safengine/Shielden', 'protector'),
+    '.virbox': ('Virbox Protector', 'protector'), '.vbp': ('Virbox Protector', 'protector'),
+    '.cms_t': ('SecuROM', 'protector'), '.cms_d': ('SecuROM', 'protector'),
 }
 
 # ---- byte markers searched in the file ------------------------------------------------------------------------------
@@ -70,6 +74,10 @@ MARKERS = (
     (b'$Info: This file is packed with the UPX executable packer', 'UPX', 'compressor'),
     (b'ConfuserEx v', 'ConfuserEx', 'protector'),
     (b'MEI\x0c\x0b\x0a\x0b\x0e', 'PyInstaller', 'compressor'),
+    (b'Safengine', 'Safengine/Shielden', 'protector'),
+    (b'Shielden', 'Safengine/Shielden', 'protector'),
+    (b'VirboxProtector', 'Virbox Protector', 'protector'),
+    (b'Oreans Technologies', 'Themida/WinLicense', 'protector'),
 )
 MARKER_SCAN_BYTES = 16 * 1024 * 1024
 

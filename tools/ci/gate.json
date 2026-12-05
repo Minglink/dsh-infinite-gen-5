@@ -794,6 +794,71 @@
       "name": "slim-and-7d12d-enhancements",
       "file": "scripts/test_slim_and_7d12d_enhancements.mjs",
       "area": "Phase 0-3 减重增效：root-create/root-update 增量回执、SKILL 拆分、内置 ASAR/Electron 静态提取、APK/协议/失败路由规则与 .NET BSJB CLR 解析"
+    },
+    {
+      "name": "cff-specializer",
+      "file": "scripts/test_cff_specializer.mjs",
+      "area": "M1 轨道 B：上下文敏感 (block, StateKey) CFF 部分求值、循环回边重连、副作用保留与 ig5_workspace cff-specialize 闭环"
+    },
+    {
+      "name": "mba-rule-gate",
+      "file": "scripts/test_mba_rule_gate.mjs",
+      "area": "M1 轨道 B：32 向量快筛 + 固定 Z3 SMT 双级 MBA 规则准入网关与 bitvector_provider 扩展规则验证"
+    },
+    {
+      "name": "vm-effect-summary",
+      "file": "scripts/test_vm_effect_summary.mjs",
+      "area": "M1 轨道 B：IndexedSlotRef 与 CaseEffectSummary 结构化副作用摘要（JS/Python 双实现一致）"
+    },
+    {
+      "name": "xdec-manifest-guard",
+      "file": "scripts/test_xdec_manifest.mjs",
+      "area": "M0 轨道 A：BYO xdec manifest SHA-256 锁定、XDEC_TYPES_DIR 重定位检查、4551 阻断门与防 dyld 旁读隔离暂存"
+    },
+    {
+      "name": "xdec-bridge-m2",
+      "file": "scripts/test_xdec_bridge_m2.mjs",
+      "area": "M2 轨道 A：ig5_ir level=xdec 只读 AArch64 ELF64 / Mach-O64 桥接、防 dyld 旁读隔离与 PE 拒绝"
+    },
+    {
+      "name": "vm-ir-devirt-m3",
+      "file": "scripts/test_vm_ir_devirt_m3.mjs",
+      "area": "M3 跨架构 VM IR (ig5-vm-ir-v1) 反虚拟化、返回+内存切片逐位校验、未映射拒绝与版本防伪造"
+    },
+    {
+      "name": "m4-unpack-tracedb",
+      "file": "scripts/test_m4_unpack_tracedb.mjs",
+      "area": "M4 ARM64 Unicorn bootstrap_unpack 实测与 Android Stalker → tracedb v6 → ig5_ir trace_xdec 闭环"
+    },
+    {
+      "name": "xdec-first-class-m5",
+      "file": "scripts/test_xdec_first_class_m5.mjs",
+      "area": "M5 只读一等引擎 engine=xdec 全生命周期、写操作拒绝与 /ig5-data 8 字段快照校验"
+    },
+    {
+      "name": "debug-host-queue",
+      "file": "scripts/test_debug_host_queue.mjs",
+      "area": "WorkerManager 共享目标调试队列串行、控制权抢占校验、关闭守卫、退出清理、优先级中断与 history-gap 上下文刷新（离线纯 Node）"
+    },
+    {
+      "name": "android-vm-unidbg",
+      "file": "scripts/test_android_vm_unidbg.mjs",
+      "area": "移动端双层虚拟机：随包 JDK 21 复用 Unidbg JNI 仿真 + 受管 AVD/ReDroid/ADB 虚拟机生命周期与所有权清理"
+    },
+    {
+      "name": "vm-trace-lifter",
+      "file": "scripts/test_vm_trace_lifter.mjs",
+      "area": "VMP/SP 高速二进制轨迹（.ig5trace）Dispatcher 切分与自动提升至 ig5-vm-ir-v1 及独立解释验证"
+    },
+    {
+      "name": "mcp-multihost",
+      "file": "scripts/test_mcp_multihost.mjs",
+      "area": "一核四端跨宿主 MCP 桥接（Antigravity/Claude/Codex）、Core8->Full44 list_changed、跨模型 Schema 门禁、全自动免审批与 MCP App 可视化工作台"
+    },
+    {
+      "name": "v16-features",
+      "file": "scripts/test_v16_features.mjs",
+      "area": "v1.6.0 五大支柱：会话共享额度一键解除(clear/extend)、内置 xdec AArch64/Mach-O 零不可用原生反编译、Unicorn W->X + Scylla .ig5iat 自动脱壳、PyInstaller/ASAR 容器解包与双栏 ImHex/熵光谱工作台"
     }
   ]
 }

@@ -1,21 +1,11 @@
 // Deterministic regressions over the actual WorkerManager implementation.
 // Only the engine transport/project persistence is stubbed: no process or PE runs.
 import assert from 'node:assert/strict';
-import { AsyncLocalStorage } from 'node:async_hooks';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import vm from 'node:vm';
-import { createHash } from 'node:crypto';
-import { engineId } from '../engine_runtime.js';
-import { attachWorker, doctorWorker } from '../source/worker_transport.js';
-
-const source = fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-const classSource = source.match(/class WorkerManager \{[\s\S]*?\n\}\n/)?.[0];
-assert.ok(classSource, 'actual WorkerManager source must be present');
-const errorStart = source.indexOf('function publicEngineError(');
-const errorEnd = source.indexOf('// ── Worker 池', errorStart);
-const publicEngineError = vm.runInNewContext(source.slice(errorStart, errorEnd) + '\npublicEngineError;');
+import { WorkerManager } from '../source/worker_manager.js';
 
 class MemoryProjects {
   constructor() { this.closed = []; this.counter = 0; }
@@ -25,14 +15,10 @@ class MemoryProjects {
   attachEngine() { return { attachmentId: 'attachment-' + ++this.counter, dbRevision: 0 }; }
   closeAttachment(id) { this.closed.push(id); }
 }
-const terminated = [];
-const WorkerManager = vm.runInNewContext(classSource + '\nWorkerManager;', {
-  path, fs, createHash, AsyncLocalStorage, attachWorker, doctorWorker, ProjectStore: MemoryProjects, engineId,
-  process, setTimeout, clearTimeout, Buffer, publicEngineError,
-  terminateTree: proc => { terminated.push(proc); proc.exitCode = -1; }, diagAppend() {},
-});
+
+const scratchRoot = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'ig5-debug-host-queue-'));
 const cfg = { defaultEngine: 'reverse', defaultDebugger: 'x64dbg', maxSessions: 5,
-  requestTimeoutMs: 2000, openTimeoutMs: 2000, projectRoot: 'C:/unused-memory-projects' };
+  requestTimeoutMs: 2000, openTimeoutMs: 2000, projectRoot: path.join(scratchRoot, 'projects') };
 const target = path.resolve('readonly-host-queue-fixture.exe');
 const targetKey = target.toLowerCase();
 const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
@@ -44,12 +30,24 @@ async function until(predicate) {
 const paused = (stopSeq = 2) => ({ ok: true, state: 'suspended', stateCode: 0,
   runId: 'run-fixture', stopSeq, context: { runId: 'run-fixture', stopSeq } });
 
-function harness(owner = 'agent-one') {
+function createManager() {
   const mgr = new WorkerManager(cfg);
-  let pid = 100;
+  mgr.projects = new MemoryProjects();
+  return mgr;
+}
+
+function harness(owner = 'agent-one') {
+  const mgr = createManager();
+  const terminated = [];
+  const origKill = mgr.killSession.bind(mgr);
+  mgr.killSession = (key) => {
+    const s = mgr.sessions.get(key);
+    if (s?.proc) terminated.push(s.proc);
+    return origKill(key);
+  };
   function session(engine) {
     const key = mgr.sessionKey(target, engine);
-    const value = { key, target, engine, proc: { exitCode: null, pid: ++pid }, ready: true,
+    const value = { key, target, engine, proc: { exitCode: null, pid: null }, ready: true,
       pending: new Map(), cache: new Map(), info: {}, dbRevision: 0,
       projectId: 'project-fixture', artifactId: 'artifact-fixture' };
     mgr.sessions.set(key, value); return value;
@@ -61,8 +59,10 @@ function harness(owner = 'agent-one') {
   mgr.rpc = async (selected, method, params) => { calls.push({ selected, method, params }); return paused(); };
   const run = (selected, params, agent = 'agent-one', signal) => mgr.scope.run({ agentId: agent, signal },
     () => mgr.debug(selected, { backend: 'x64dbg', ...params }, 2000));
-  return { mgr, reverse, ghidra, debug, calls, run };
+  return { mgr, reverse, ghidra, debug, calls, run, terminated };
 }
+
+try {
 
 // Reverse and Ghidra have different static queues but share one debugger target.
 {
@@ -104,16 +104,16 @@ function harness(owner = 'agent-one') {
 }
 
 {
-  const h = harness(), priorTerminations = terminated.length;
+  const h = harness();
   await assert.rejects(h.mgr.scope.run({ agentId: 'agent-two' }, () => h.mgr.close(target, false, 'reverse')), /controlled by another agent/);
-  assert.equal(h.calls.length, 0); assert.equal(terminated.length, priorTerminations);
+  assert.equal(h.calls.length, 0); assert.equal(h.terminated.length, 0);
   assert.equal(h.mgr.sessions.size, 3); assert.equal(h.reverse.closing, undefined);
   console.log('PASS close guard: another owner cannot close the static target and kill its debugger');
 }
 
 // Execute actual open() to install its real worker exit handler on a stub process.
 {
-  const mgr = new WorkerManager(cfg), child = new EventEmitter();
+  const mgr = createManager(), child = new EventEmitter();
   child.pid = 123456; child.exitCode = null;
   child.stdout = new EventEmitter(); child.stderr = new EventEmitter(); child.stdin = new EventEmitter();
   child.stdin.write = () => true;
@@ -160,8 +160,11 @@ function harness(owner = 'agent-one') {
   const result = await h.run(h.reverse, { op: 'regs' });
   assert.equal(result.ok, false); assert.equal(h.debug.runtime.previousRegisters, undefined);
   assert.equal(h.debug.runtime.registers.rax, 'fresh'); assert.equal(h.debug.runtime.stopSeq, 3);
-  assert.equal(terminated.includes(h.debug.proc), false);
+  assert.equal(h.terminated.includes(h.debug.proc), false);
   console.log('PASS history gap: stale context is removed, fresh stop evidence retained, owner process preserved');
 }
 
 console.log('=== DEBUG HOST QUEUE REGRESSIONS PASSED (6 scenarios, no native process) ===');
+} finally {
+  fs.rmSync(scratchRoot, { recursive: true, force: true });
+}

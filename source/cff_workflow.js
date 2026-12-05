@@ -6,14 +6,14 @@ import {planningDigest} from './planning_identity.js';
 import {committedBytes,exactReportRef,evidenceReadBudget} from './evidence_adapters/vm_context.js';
 import {validateSnapshotReport} from './evidence_adapters/dossier.js';
 import {runCandidateWorkflow} from './candidate_workflow.js';
-import {runCffStateWorkflow} from './cff_state_workflow.js';
-export const cffActions=Object.freeze(['cff-overlay','cff-read','cff-state']);
+import {runCffStateWorkflow,runCffSpecializeWorkflow} from './cff_state_workflow.js';
+export const cffActions=Object.freeze(['cff-overlay','cff-read','cff-state','cff-specialize']);
 const fail=(code,message)=>{throw Object.assign(new Error(message),{code});};
 const codeIdentity=planningDigest(['./cff_overlay.js','./cff_workflow.js'].map(name=>({name,sha256:createHash('sha256').update(fs.readFileSync(new URL(name,import.meta.url))).digest('hex')})));
 export function validateCffInput(input){
- const fields=input?.action==='cff-overlay'?['action','id','snapshot_id','verification_ref']:input?.action==='cff-read'?['action','id','report_ref']:input?.action==='cff-state'?['action','id','source_ref']:[];
+ const fields=input?.action==='cff-overlay'?['action','id','snapshot_id','verification_ref']:input?.action==='cff-read'?['action','id','report_ref']:['cff-state','cff-specialize'].includes(input?.action)?['action','id','source_ref']:[];
  if(!fields.length||Object.keys(input).some(k=>!fields.includes(k)))fail('INVALID_ARGUMENT','Invalid CFF read-only fields');
- if(input.action==='cff-state')exactReportRef(input.source_ref);
+ if(['cff-state','cff-specialize'].includes(input.action))exactReportRef(input.source_ref);
  else if(input.action==='cff-read')exactReportRef(input.report_ref);
  else {if(typeof input.snapshot_id!=='string'||input.snapshot_id.length>64)fail('INVALID_ARGUMENT','CFF requires a task system snapshot ID');if(input.verification_ref!==undefined)exactReportRef(input.verification_ref);}
 }
@@ -31,6 +31,19 @@ const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&g
 /** Scriptless, self-contained comparison; no remote resources and no embedded raw provider HTML. */
 export function renderCffComparison(model){
  const g=model.originalGraph;
+ if(model.schema==='ig5-cff-specialized-model-v1'&&model.residualCfg){
+  const r=model.residualCfg;
+  const origPos=new Map(g.blocks.map((b,i)=>[b.id,{x:30+(i%4)*170,y:35+Math.floor(i/4)*90}]));
+  let origSvg='';
+  for(const e of g.edges){const a=origPos.get(e.from),b=origPos.get(e.to);if(a&&b)origSvg+=`<path d="M${a.x+65},${a.y+38} L${b.x+65},${b.y}" stroke="#718096" fill="none"/>`;}
+  for(const b of g.blocks){const p=origPos.get(b.id);origSvg+=`<rect x="${p.x}" y="${p.y}" width="135" height="38" fill="#edf2f7" stroke="#334155"/><text x="${p.x+6}" y="${p.y+24}">B${b.id} ${escape(b.start)}</text>`;}
+  const resPos=new Map(r.nodes.map((n,i)=>[n.id,{x:30+(i%4)*170,y:35+Math.floor(i/4)*90}]));
+  let resSvg='';
+  for(const e of r.edges){const a=resPos.get(e.from),b=resPos.get(e.to);if(a&&b)resSvg+=`<path d="M${a.x+65},${a.y+38} L${b.x+65},${b.y}" stroke="${e.kind==='back-edge'?'#b45309':e.folded?'#047857':'#64748b'}" stroke-width="${e.folded?3:1.5}" fill="none"${e.kind==='back-edge'?' stroke-dasharray="5 3"':''}/>`;}
+  for(const n of r.nodes){const p=resPos.get(n.id);resSvg+=`<rect x="${p.x}" y="${p.y}" width="150" height="38" fill="${n.retainedEffects.length?'#fef3c7':'#ecfdf5'}" stroke="#334155"/><text x="${p.x+6}" y="${p.y+24}">N${n.id}:B${n.sourceBlock}${n.stateKey?` [${escape(n.stateKey.slice(0,14))}]`:''}</text>`;}
+  const detail=JSON.stringify({sourceRef:model.sourceRef,providerGraphComplete:model.providerGraphComplete,residualComplete:r.complete,foldedBranches:r.foldedBranches,backEdges:r.backEdges,unknownExits:model.unknownExits,budget:model.budget,rewritten:false,wholeFunctionRecovered:false,cffProved:false},null,2);
+  return `<!doctype html><html lang="zh"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>F09 上下文敏感残差 CFG 只读对照</title><style>body{font:15px system-ui;margin:24px;color:#1e293b}main{display:grid;grid-template-columns:1fr 1fr;gap:20px}svg{width:100%}pre{white-space:pre-wrap;overflow-wrap:anywhere}text{font:11px monospace}</style><h1>原始 CFG 与 (block, StateKey) 只读残差图</h1><p>绿色边为上下文折叠分支，棕色虚线为循环回边，黄色节点保留副作用；不改写机器码或数据库。全函数恢复：false；CFF 已证明：false。</p><main><section><h2>原始 CFG</h2><svg role="img" aria-label="原始 CFG" viewBox="0 0 720 ${Math.max(110,Math.ceil(g.blocks.length/4)*90+25)}">${origSvg}</svg></section><section><h2>残差展开 CFG</h2><svg role="img" aria-label="残差展开 CFG" viewBox="0 0 720 ${Math.max(110,Math.ceil(r.nodes.length/4)*90+25)}">${resSvg}</svg></section></main><h2>回执与边界</h2><pre>${escape(detail)}</pre></html>`;
+ }
  function diagram(overlay){
   const positions=new Map(g.blocks.map((b,i)=>[b.id,{x:30+(i%4)*170,y:35+Math.floor(i/4)*90}]));
   let body='';
@@ -47,6 +60,7 @@ export function renderCffComparison(model){
 export async function runCffWorkflow({artifacts,jobs,dataJobs,input,read,signal}){
  validateCffInput(input);if(signal?.aborted)fail('ABORT_ERR','CFF cancelled');
  const data=read(),currentBinding=binding(data);
+ if(input.action==='cff-specialize'||input.action==='cff-read'&&artifacts.metadata(input.report_ref.id).result.kind==='cff-specialize')return runCffSpecializeWorkflow({artifacts,dataJobs,input,read,signal,render:renderCffComparison});
  if(input.action==='cff-state'||input.action==='cff-read'&&artifacts.metadata(input.report_ref.id).result.kind==='cff-state')return runCffStateWorkflow({artifacts,dataJobs,input,read,signal,render:renderCffComparison});
  if(input.action==='cff-read'){
   const record=committedBytes(artifacts,input.report_ref,'cff-overlay','derive').record;

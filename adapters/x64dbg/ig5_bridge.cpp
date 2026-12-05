@@ -14,7 +14,8 @@
 static HANDLE pipeHandle = INVALID_HANDLE_VALUE, threadHandle = nullptr;
 static volatile LONG ending = 0;
 static CRITICAL_SECTION eventLock;
-static json_t* ring[256] = {};
+static const unsigned long long EVENT_RING_SIZE = 4096;
+static json_t* ring[EVENT_RING_SIZE] = {};
 static unsigned long long eventSeq = 0;
 // Counters survive event-history truncation and describe the actual native run.
 // Protected by eventLock together with the ring, never inferred from retained events.
@@ -105,7 +106,7 @@ static void callback(CBTYPE type, void* info) {
     if(type == CB_PAUSEDEBUG) { ++stopSeq; lastPauseEventSeq = seq; }
     if(type == CB_RESUMEDEBUG) lastResumeEventSeq = seq;
     num(event,"nativeRunEpoch",runEpoch); num(event,"stopSeq",stopSeq);
-    const auto index = (seq - 1) % 256;
+    const auto index = (seq - 1) % EVENT_RING_SIZE;
     if(ring[index]) json_decref(ring[index]);
     ring[index] = event;
     LeaveCriticalSection(&eventLock);
@@ -127,12 +128,12 @@ static json_t* execute(json_t* req) {
     if(!strcmp(method, "events")) {
         auto result = json_object(), events = json_array(); const auto after = value(p, "after");
         EnterCriticalSection(&eventLock);
-        const auto first = eventSeq > 255 ? eventSeq - 255 : 1;
+        const auto first = eventSeq > (EVENT_RING_SIZE - 1) ? eventSeq - (EVENT_RING_SIZE - 1) : 1;
         bool copied = true;
         // Pinned Jansson uses non-atomic reference counts. Never share a ring
         // object with the pipe thread after releasing eventLock.
         for(auto seq = first; seq <= eventSeq; ++seq) if(seq > after) {
-            auto copy = json_deep_copy(ring[(seq - 1) % 256]);
+            auto copy = json_deep_copy(ring[(seq - 1) % EVENT_RING_SIZE]);
             if(!copy) { copied = false; break; }
             json_array_append_new(events,copy);
         }
@@ -146,7 +147,7 @@ static json_t* execute(json_t* req) {
     }
     if(!strcmp(method, "cmd")) {
         const char* cmd = text(p, "command");
-        const bool allowed = !strcmp(cmd, "run") || !strcmp(cmd, "sti") || !strcmp(cmd, "sto") || !strcmp(cmd, "pause") || !strcmp(cmd, "stop");
+        const bool allowed = !strcmp(cmd, "run") || !strcmp(cmd, "erun") || !strcmp(cmd, "serun") || !strcmp(cmd, "sti") || !strcmp(cmd, "sto") || !strcmp(cmd, "pause") || !strcmp(cmd, "stop");
         if(!allowed) return failure("command not permitted");
         return json_boolean(DbgCmdExecDirect(cmd));
     }
@@ -240,36 +241,38 @@ static json_t* execute(json_t* req) {
     }
     if(!strcmp(method, "bpt") || !strcmp(method, "unbpt")) {
         const char* kind = text(p,"kind"), *access = text(p,"access");
-        const bool hardware = !strcmp(kind,"hardware"), create = !strcmp(method,"bpt");
-        if(*kind && strcmp(kind,"software") && !hardware) return failure("invalid breakpoint kind");
+        const bool hardware = !strcmp(kind,"hardware"), memory = !strcmp(kind,"memory"), create = !strcmp(method,"bpt");
+        if(*kind && strcmp(kind,"software") && !hardware && !memory) return failure("invalid breakpoint kind");
         unsigned long long size = json_object_get(p,"size") ? value(p,"size") : 1;
         const bool execute = !*access || !strcmp(access,"execute"), write = !strcmp(access,"write"), readwrite = !strcmp(access,"readwrite");
-        if(!execute && !write && !readwrite) return failure("invalid hardware access");
+        if(!execute && !write && !readwrite) return failure("invalid breakpoint access");
         if(hardware && (!(size == 1 || size == 2 || size == 4 || (sizeof(duint) == 8 && size == 8)) || (execute && size != 1) || value(p,"ea") % size)) return failure("invalid hardware size or alignment");
         if(value(p,"ea") > (unsigned long long)(duint)-1) return failure("breakpoint address exceeds target width");
         char cmd[128];
-        if(hardware && create) std::snprintf(cmd,sizeof(cmd),"bphws 0x%llx, %s, %llu",value(p,"ea"),execute ? "x" : write ? "w" : "r",size);
+        if(memory && create) std::snprintf(cmd,sizeof(cmd),"bpm 0x%llx, 0, %s",value(p,"ea"),execute ? "x" : write ? "w" : "r");
+        else if(memory) std::snprintf(cmd,sizeof(cmd),"bpmc 0x%llx",value(p,"ea"));
+        else if(hardware && create) std::snprintf(cmd,sizeof(cmd),"bphws 0x%llx, %s, %llu",value(p,"ea"),execute ? "x" : write ? "w" : "r",size);
         else std::snprintf(cmd,sizeof(cmd),"%s 0x%llx",hardware ? "bphwc" : create ? "bp" : "bc",value(p,"ea"));
         const duint ea = (duint)value(p,"ea");
         const bool ok = DbgCmdExecDirect(cmd);
-        const auto type = hardware ? bp_hardware : bp_normal;
+        const auto type = memory ? bp_memory : hardware ? bp_hardware : bp_normal;
         const bool exists = (DbgGetBpxTypeAt(ea) & type) != 0;
         BRIDGEBP bp = {}; const bool found = DbgFunctions()->GetBridgeBp(type,ea,&bp);
         // Read back metadata: an already-existing hardware bp must not silently
         // accept different access/size merely because the command returned true.
         const bool matches = !hardware || !create || (found && bp.enabled && (1u << bp.hwSize) == size && bp.typeEx == (execute ? hw_execute : write ? hw_write : hw_access));
         auto result = json_object(); flag(result,"ok",ok && exists == create && matches); flag(result,"exists",exists);
-        str(result,"kind",hardware ? "hardware" : "software"); address(result,"ea",ea);
+        str(result,"kind",memory ? "memory" : hardware ? "hardware" : "software"); address(result,"ea",ea);
         if(found) { num(result,"slot",bp.slot); num(result,"size",hardware ? 1u << bp.hwSize : 1); num(result,"typeEx",bp.typeEx); flag(result,"enabled",bp.enabled); }
         return result;
     }
     if(!strcmp(method, "memread")) {
-        const auto size = value(p, "size"); if(size < 1 || size > 4096) return failure("invalid read size");
-        unsigned char buffer[4096];
-        if(!DbgMemRead((duint)value(p, "ea"), buffer, (duint)size)) return failure("memory read failed");
-        char encoded[8193]; const char* chars = "0123456789abcdef";
-        for(size_t i = 0; i < size; ++i) { encoded[2*i] = chars[buffer[i] >> 4]; encoded[2*i+1] = chars[buffer[i] & 15]; }
-        encoded[size*2] = 0; return json_string(encoded);
+        const auto size = value(p, "size"); if(size < 1 || size > 65536) return failure("invalid read size");
+        std::string buffer(size, '\0');
+        if(!DbgMemRead((duint)value(p, "ea"), &buffer[0], (duint)size)) return failure("memory read failed");
+        std::string encoded(size * 2, '\0'); const char* chars = "0123456789abcdef";
+        for(size_t i = 0; i < size; ++i) { unsigned char b = (unsigned char)buffer[i]; encoded[2*i] = chars[b >> 4]; encoded[2*i+1] = chars[b & 15]; }
+        return json_string(encoded.c_str());
     }
     if(!strcmp(method, "memwrite")) {
         const char* encoded = text(p, "hex"); const auto length = strlen(encoded);

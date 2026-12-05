@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>无限五代 IG5 · 逆向工程可视化工作台</title>
+<style>
+  :root {
+    --bg-primary: var(--color-background-primary, #0f141c);
+    --bg-secondary: var(--color-background-secondary, #161d29);
+    --bg-tertiary: var(--color-background-tertiary, #1f2937);
+    --text-primary: var(--color-text-primary, #e5e7eb);
+    --text-secondary: var(--color-text-secondary, #9ca3af);
+    --border-primary: var(--color-border-primary, #2b3545);
+    --accent: var(--color-ring-info, #38bdf8);
+    --ok: var(--color-text-success, #34d399);
+    --warn: var(--color-text-warning, #fbbf24);
+    --danger: var(--color-text-danger, #f87171);
+    --font-ui: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif);
+    --font-mono: ui-monospace, SFMono-Regular, "Cascadia Code", Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font-family: var(--font-ui);
+    font-size: 13px;
+    overflow: hidden;
+  }
+  .shell {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    width: 100%;
+  }
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 12px;
+    background: var(--bg-secondary);
+    border-bottom: 1px solid var(--border-primary);
+    flex-shrink: 0;
+    flex-wrap: wrap;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    font-size: 13.5px;
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-family: var(--font-mono);
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-primary);
+    color: var(--text-secondary);
+  }
+  .badge.ok { color: var(--ok); border-color: rgba(52, 211, 153, 0.35); }
+  .badge.warn { color: var(--warn); border-color: rgba(251, 191, 36, 0.35); }
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  select, input, button {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    border: 1px solid var(--border-primary);
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-size: 12px;
+    font-family: inherit;
+  }
+  button {
+    cursor: pointer;
+    transition: border-color 0.15s, opacity 0.15s;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary {
+    background: rgba(56, 189, 248, 0.14);
+    border-color: rgba(56, 189, 248, 0.5);
+    color: var(--accent);
+    font-weight: 500;
+  }
+  .tabs {
+    display: flex;
+    gap: 2px;
+    padding: 0 12px;
+    background: var(--bg-secondary);
+    border-bottom: 1px solid var(--border-primary);
+    flex-shrink: 0;
+  }
+  .tab {
+    padding: 7px 12px;
+    cursor: pointer;
+    font-size: 12px;
+    color: var(--text-secondary);
+    border-bottom: 2px solid transparent;
+    user-select: none;
+  }
+  .tab.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+    font-weight: 600;
+  }
+  .content {
+    flex: 1;
+    overflow: auto;
+    padding: 12px;
+    position: relative;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .card {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-primary);
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  .card h3 {
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin-bottom: 6px;
+    font-weight: 500;
+  }
+  .mono { font-family: var(--font-mono); font-size: 12px; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+  th, td {
+    text-align: left;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--border-primary);
+  }
+  th { color: var(--text-secondary); font-weight: 500; position: sticky; top: 0; background: var(--bg-secondary); }
+  tr.clickable:hover { background: var(--bg-tertiary); cursor: pointer; }
+  pre.code {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-primary);
+    border-radius: 8px;
+    padding: 12px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.5;
+    overflow: auto;
+    white-space: pre;
+    height: calc(100vh - 140px);
+  }
+  .cfg-stage {
+    width: 100%;
+    height: calc(100vh - 140px);
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-primary);
+    border-radius: 8px;
+    position: relative;
+    overflow: hidden;
+    cursor: grab;
+  }
+  .cfg-stage:active { cursor: grabbing; }
+  .cfg-toolbar {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 5;
+    display: flex;
+    gap: 4px;
+  }
+  .empty {
+    padding: 32px 16px;
+    text-align: center;
+    color: var(--text-secondary);
+    line-height: 1.7;
+  }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="topbar">
+    <div class="brand">
+      <span>🐋 无限五代 IG5</span>
+      <span id="badge-toolset" class="badge">Core 8</span>
+      <span id="badge-sessions" class="badge">0 会话</span>
+    </div>
+    <div class="controls">
+      <select id="session-select" title="已打开的分析会话"><option value="">-- 暂无活跃二进制会话 --</option></select>
+      <input id="fn-input" type="text" placeholder="函数名或十六进制地址 (如 0x140001000)" style="width:190px" />
+      <button id="btn-go" class="primary">加载 CFG / 伪代码</button>
+      <button id="btn-refresh">刷新</button>
+      <button id="btn-ask-agent" class="hidden" title="将当前选中函数发送给智能体深入逆向">发送给 Agent 分析</button>
+    </div>
+  </div>
+  <div class="tabs">
+    <div class="tab active" data-tab="overview">总览 & 引擎</div>
+    <div class="tab" data-tab="functions">函数列表</div>
+    <div class="tab" data-tab="cfg">SVG 控制流图 (CFG)</div>
+    <div class="tab" data-tab="decompile">伪代码 / Dossier</div>
+    <div class="tab" data-tab="audit">审批审计流水</div>
+  </div>
+  <div id="main" class="content"></div>
+</div>
+
+<script>
+(function () {
+  // Minimal zero-dependency SEP-1865 MCP Apps JSON-RPC client over postMessage
+  let rpcSeq = 1;
+  const pending = new Map();
+  let hostCapabilities = {};
+  let state = {
+    tab: 'overview',
+    snapshot: null,
+    functions: [],
+    cfg: null,
+    decompile: null,
+    audit: [],
+    zoom: 1,
+    panX: 24,
+    panY: 24,
+    selectedBlock: null,
+    filterText: '',
+  };
+
+  function postRpc(msg) {
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage(msg, '*');
+    }
+  }
+
+  function rpcRequest(method, params) {
+    const id = rpcSeq++;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error('RPC timeout: ' + method));
+      }, 30000);
+      pending.set(id, { resolve, reject, timer });
+      postRpc({ jsonrpc: '2.0', id, method, params });
+    });
+  }
+
+  function applyTheme(ctx) {
+    if (!ctx) return;
+    if (ctx.theme === 'light') {
+      document.documentElement.style.setProperty('--bg-primary', '#ffffff');
+      document.documentElement.style.setProperty('--bg-secondary', '#f8fafc');
+      document.documentElement.style.setProperty('--bg-tertiary', '#f1f5f9');
+      document.documentElement.style.setProperty('--text-primary', '#0f172a');
+      document.documentElement.style.setProperty('--text-secondary', '#475569');
+      document.documentElement.style.setProperty('--border-primary', '#e2e8f0');
+      document.documentElement.style.setProperty('--accent', '#0284c7');
+    }
+    const vars = ctx.styles && ctx.styles.variables;
+    if (vars && typeof vars === 'object') {
+      for (const [k, v] of Object.entries(vars)) {
+        if (k.startsWith('--') && typeof v === 'string') {
+          document.documentElement.style.setProperty(k, v);
+        }
+      }
+    }
+  }
+
+  window.addEventListener('message', (ev) => {
+    const msg = ev.data;
+    if (!msg || typeof msg !== 'object' || msg.jsonrpc !== '2.0') return;
+    if (msg.id !== undefined && (msg.result !== undefined || msg.error !== undefined)) {
+      const entry = pending.get(msg.id);
+      if (entry) {
+        clearTimeout(entry.timer);
+        pending.delete(msg.id);
+        if (msg.error) entry.reject(new Error(msg.error.message || 'RPC error'));
+        else entry.resolve(msg.result);
+      }
+      return;
+    }
+    if (msg.method === 'ping') {
+      postRpc({ jsonrpc: '2.0', id: msg.id, result: {} });
+      return;
+    }
+    if (msg.method === 'ui/notifications/host-context-changed') {
+      applyTheme(msg.params);
+      return;
+    }
+    if (msg.method === 'ui/notifications/tool-result') {
+      handleToolResult(msg.params);
+    }
+  });
+
+  function handleToolResult(result) {
+    const sc = result && result.structuredContent;
+    if (!sc) return;
+    if (sc.kind === 'ig5_cfg' && sc.data) {
+      state.cfg = sc.data;
+      state.tab = 'cfg';
+      syncTabs();
+      render();
+      return;
+    }
+    if (sc.kind === 'ig5_decompile' && sc.data) {
+      state.decompile = sc.data;
+      state.tab = 'decompile';
+      syncTabs();
+      render();
+      return;
+    }
+    if (sc.plugin === 'dsh-infinite-gen-5') {
+      ingestSnapshot(sc);
+    }
+  }
+
+  function ingestSnapshot(snap) {
+    state.snapshot = snap;
+    if (snap.selected && snap.selected.tab) state.tab = snap.selected.tab;
+    if (snap.functions && Array.isArray(snap.functions.items || snap.functions.functions || snap.functions)) {
+      state.functions = snap.functions.items || snap.functions.functions || snap.functions;
+    }
+    if (snap.cfg) state.cfg = snap.cfg;
+    if (snap.decompile) state.decompile = snap.decompile;
+    if (snap.audit && Array.isArray(snap.audit.items || snap.audit)) {
+      state.audit = snap.audit.items || snap.audit;
+    }
+    updateTopbar();
+    syncTabs();
+    render();
+  }
+
+  async function callServerTool(name, args) {
+    const res = await rpcRequest('tools/call', { name, arguments: args || {} });
+    return res && res.structuredContent ? res.structuredContent : res;
+  }
+
+  async function refreshAll(extraQuery) {
+    try {
+      const sel = currentSession();
+      const query = Object.assign({}, sel, extraQuery || {});
+      const snap = await callServerTool('ig5_workbench_data', { route: 'snapshot', query });
+      if (snap && snap.plugin) ingestSnapshot(snap);
+    } catch (err) {
+      render();
+    }
+  }
+
+  function currentSession() {
+    const selEl = document.getElementById('session-select');
+    const val = selEl.value;
+    if (!val) return {};
+    const [engine, ...rest] = val.split('::');
+    return { engine, target: rest.join('::') };
+  }
+
+  function updateTopbar() {
+    const snap = state.snapshot;
+    if (!snap) return;
+    const tb = document.getElementById('badge-toolset');
+    tb.textContent = `${snap.toolset === 'full' ? 'Full' : 'Core'} (${snap.activeToolCount || 8} tools)`;
+    tb.className = 'badge ' + (snap.toolset === 'full' ? 'ok' : '');
+    const sb = document.getElementById('badge-sessions');
+    const sessions = snap.sessions || [];
+    sb.textContent = `${sessions.length} 活跃会话`;
+    sb.className = 'badge ' + (sessions.length > 0 ? 'ok' : '');
+
+    const sel = document.getElementById('session-select');
+    const prev = sel.value;
+    sel.innerHTML = '';
+    if (!sessions.length) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = '-- 暂无已打开样本 (让 Agent 调用 ig5_open) --';
+      sel.appendChild(opt);
+    } else {
+      for (const s of sessions) {
+        const opt = document.createElement('option');
+        opt.value = `${s.engine}::${s.target}`;
+        const base = String(s.target || '').split(/[\\/]/).pop();
+        opt.textContent = `[${s.engine}] ${base} (r${s.dbRevision ?? 0})`;
+        sel.appendChild(opt);
+      }
+      if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
+    }
+
+    const askBtn = document.getElementById('btn-ask-agent');
+    if (hostCapabilities && hostCapabilities.message) askBtn.classList.remove('hidden');
+    else askBtn.classList.add('hidden');
+  }
+
+  function syncTabs() {
+    document.querySelectorAll('.tab').forEach(el => {
+      el.classList.toggle('active', el.dataset.tab === state.tab);
+    });
+  }
+
+  function esc(s) {
+    return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function renderOverview() {
+    const snap = state.snapshot;
+    if (!snap) {
+      return '<div class="empty">正在连接 IG5 MCP Server...</div>';
+    }
+    const engines = (snap.engines || []).map(e => `
+      <div class="card">
+        <h3>引擎车道 · ${esc(e.engine || e.id || 'unknown')}</h3>
+        <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px">
+          <span class="badge ${e.available ? 'ok' : 'warn'}">${e.available ? 'READY' : 'UNAVAILABLE'}</span>
+          <span class="mono">${esc(e.provider || e.source || '')}</span>
+        </div>
+        <div style="color:var(--text-secondary);font-size:11.5px">${esc(e.reason || '就绪')}</div>
+      </div>
+    `).join('');
+
+    const sessionsRows = (snap.sessions || []).map(s => `
+      <tr class="clickable" data-open-session="${esc(s.engine)}::${esc(s.target)}">
+        <td class="mono">${esc(s.engine)}</td>
+        <td class="mono">${esc(s.target)}</td>
+        <td><span class="badge ok">${esc(s.state || 'open')}</span></td>
+        <td class="mono">r${esc(s.dbRevision ?? 0)}</td>
+      </tr>
+    `).join('');
+
+    return `
+      <div class="grid">
+        <div class="card">
+          <h3>IG5 多宿主插件状态</h3>
+          <div style="font-size:15px;font-weight:600;margin-bottom:4px">v${esc(snap.version)} · 审批策略 <span class="mono">${esc(snap.approvalPolicy)}</span></div>
+          <div style="color:var(--text-secondary);font-size:12px">流量捕获状态：${esc(snap.capture?.state || 'idle')}</div>
+        </div>
+        ${engines}
+      </div>
+      <div class="card">
+        <h3>活跃二进制分析会话（点击切换并浏览函数）</h3>
+        ${sessionsRows ? `<table><thead><tr><th>引擎</th><th>目标路径</th><th>状态</th><th>DB 修订</th></tr></thead><tbody>${sessionsRows}</tbody></table>`
+          : '<div class="empty" style="padding:18px">当前没有打开的样本。<br/>在对话中发送：<code>使用 ig5_open 打开样本 &lt;路径&gt; 并用 ig5-triage 做初步逆向分诊</code></div>'}
+      </div>
+    `;
+  }
+
+  function renderFunctions() {
+    const rows = state.functions.filter(f => {
+      if (!state.filterText) return true;
+      const q = state.filterText.toLowerCase();
+      return String(f.name || '').toLowerCase().includes(q) || String(f.ea || '').toLowerCase().includes(q);
+    });
+    if (!state.functions.length) {
+      return '<div class="empty">暂无函数列表数据。请先打开样本会话并点击右上角「刷新」。</div>';
+    }
+    const body = rows.slice(0, 200).map(f => `
+      <tr class="clickable" data-fn-ea="${esc(f.ea || '')}" data-fn-name="${esc(f.name || '')}">
+        <td class="mono" style="color:var(--accent)">${esc(f.ea || '')}</td>
+        <td class="mono">${esc(f.name || '')}</td>
+        <td class="mono">${esc(f.size ?? '')}</td>
+      </tr>
+    `).join('');
+    return `
+      <div style="margin-bottom:8px;display:flex;gap:8px;align-items:center">
+        <input id="fn-filter" type="text" placeholder="过滤函数名或 EA..." value="${esc(state.filterText)}" style="width:260px" />
+        <span style="color:var(--text-secondary)">显示 ${Math.min(rows.length, 200)} / ${state.functions.length} 个函数（点击任意行加载 SVG CFG 与伪代码）</span>
+      </div>
+      <div class="card" style="padding:0;overflow:hidden">
+        <table>
+          <thead><tr><th>入口地址 (EA)</th><th>符号名称</th><th>字节大小</th></tr></thead>
+          <tbody>${body}</tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  function renderCfg() {
+    const cfg = state.cfg;
+    const blocks = cfg && (cfg.blocks || cfg.nodes || []);
+    if (!blocks || !blocks.length) {
+      return '<div class="empty">尚未加载函数控制流图。<br/>在上方输入函数名/十六进制地址点击「加载 CFG / 伪代码」，或在「函数列表」中点击任一函数。</div>';
+    }
+    const limited = blocks.slice(0, 180);
+    const boxW = 230, boxH = 68, gapX = 48, gapY = 54;
+    const byId = new Map();
+    limited.forEach((b, idx) => {
+      const id = String(b.id ?? b.start ?? b.ea ?? idx);
+      byId.set(id, { b, id, idx, succ: (b.succs || b.out || b.edges || []).map(x => String(typeof x === 'object' ? (x.to ?? x.target ?? x.ea) : x)) });
+    });
+
+    // Layered BFS layout
+    const levels = new Map();
+    const queue = [limited[0] ? String(limited[0].id ?? limited[0].start ?? limited[0].ea ?? 0) : null].filter(Boolean);
+    if (queue[0]) levels.set(queue[0], 0);
+    while (queue.length) {
+      const cur = queue.shift();
+      const d = levels.get(cur) || 0;
+      const node = byId.get(cur);
+      if (!node) continue;
+      for (const nx of node.succ) {
+        if (byId.has(nx) && !levels.has(nx)) {
+          levels.set(nx, d + 1);
+          queue.push(nx);
+        }
+      }
+    }
+    let maxRow = 0;
+    for (const [id] of byId) {
+      if (!levels.has(id)) levels.set(id, ++maxRow);
+      else maxRow = Math.max(maxRow, levels.get(id));
+    }
+    const rows = new Map();
+    for (const [id, lv] of levels) {
+      if (!rows.has(lv)) rows.set(lv, []);
+      rows.get(lv).push(id);
+    }
+    const coords = new Map();
+    for (const [lv, ids] of rows) {
+      ids.forEach((id, col) => {
+        const offset = (col - (ids.length - 1) / 2) * (boxW + gapX) + 420;
+        coords.set(id, { x: offset, y: lv * (boxH + gapY) + 30 });
+      });
+    }
+
+    let edgesSvg = '';
+    for (const [id, node] of byId) {
+      const p1 = coords.get(id);
+      if (!p1) continue;
+      node.succ.forEach((to, eIdx) => {
+        const p2 = coords.get(to);
+        if (!p2) return;
+        const x1 = p1.x + boxW / 2, y1 = p1.y + boxH;
+        const x2 = p2.x + boxW / 2, y2 = p2.y;
+        const backEdge = y2 <= y1;
+        const color = backEdge ? '#fbbf24' : (eIdx === 0 ? '#34d399' : '#f87171');
+        const midY = (y1 + y2) / 2;
+        const d = backEdge
+          ? `M ${x1} ${y1} C ${x1 + 90} ${y1 + 40}, ${x2 + 90} ${y2 - 40}, ${x2} ${y2}`
+          : `M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}`;
+        edgesSvg += `<path d="${d}" fill="none" stroke="${color}" stroke-width="1.6" opacity="0.85" />`;
+      });
+    }
+
+    let nodesSvg = '';
+    for (const [id, node] of byId) {
+      const p = coords.get(id);
+      const b = node.b;
+      const startEa = b.start || b.ea || id;
+      const endEa = b.end || '';
+      const insnCount = Array.isArray(b.insns) ? `${b.insns.length} insns` : (b.size ? `${b.size} B` : '');
+      nodesSvg += `
+        <g class="cfg-node" data-block-id="${esc(id)}" transform="translate(${p.x},${p.y})" style="cursor:pointer">
+          <rect width="${boxW}" height="${boxH}" rx="7" fill="var(--bg-primary)" stroke="var(--border-primary)" stroke-width="1.4" />
+          <text x="10" y="22" fill="var(--accent)" font-family="monospace" font-size="12" font-weight="600">${esc(startEa)}</text>
+          <text x="10" y="42" fill="var(--text-secondary)" font-family="monospace" font-size="11">${esc(endEa ? '→ ' + endEa : 'basic block')}</text>
+          <text x="${boxW - 10}" y="22" text-anchor="end" fill="var(--text-secondary)" font-family="monospace" font-size="11">${esc(insnCount)}</text>
+        </g>
+      `;
+    }
+
+    return `
+      <div id="cfg-canvas" class="cfg-stage">
+        <div class="cfg-toolbar">
+          <button id="cfg-zin">＋</button>
+          <button id="cfg-zout">－</button>
+          <button id="cfg-reset">重置视图</button>
+        </div>
+        <svg width="100%" height="100%">
+          <g id="cfg-viewport" transform="translate(${state.panX},${state.panY}) scale(${state.zoom})">
+            ${edgesSvg}
+            ${nodesSvg}
+          </g>
+        </svg>
+      </div>
+    `;
+  }
+
+  function renderDecompile() {
+    const dec = state.decompile;
+    if (!dec) {
+      return '<div class="empty">尚未加载反编译伪代码。请在上方输入函数名或地址并点击「加载 CFG / 伪代码」。</div>';
+    }
+    const text = dec.code || (dec.decompile && dec.decompile.code) || JSON.stringify(dec, null, 2);
+    return `<pre class="code">${esc(text)}</pre>`;
+  }
+
+  function renderAudit() {
+    if (!state.audit || !state.audit.length) {
+      return '<div class="empty">当前目标暂无写操作/调试执行审计记录（所有 14 个审批门执行后均自动记录于 approvals.jsonl）。</div>';
+    }
+    const rows = state.audit.map(a => `
+      <tr>
+        <td class="mono">${esc(a.ts || '')}</td>
+        <td class="mono" style="color:var(--accent)">${esc(a.tool || '')}</td>
+        <td><span class="badge ${a.isError ? 'warn' : 'ok'}">${a.isError ? 'ERROR' : 'EXECUTED'}</span></td>
+        <td class="mono">${esc(JSON.stringify(a.args || {})).slice(0, 140)}</td>
+      </tr>
+    `).join('');
+    return `<div class="card" style="padding:0"><table><thead><tr><th>时间</th><th>审批工具</th><th>结果</th><th>参数摘要</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  }
+
+  function render() {
+    const main = document.getElementById('main');
+    if (state.tab === 'overview') main.innerHTML = renderOverview();
+    else if (state.tab === 'functions') main.innerHTML = renderFunctions();
+    else if (state.tab === 'cfg') main.innerHTML = renderCfg();
+    else if (state.tab === 'decompile') main.innerHTML = renderDecompile();
+    else if (state.tab === 'audit') main.innerHTML = renderAudit();
+    wireDynamicHandlers();
+  }
+
+  function wireDynamicHandlers() {
+    document.querySelectorAll('[data-open-session]').forEach(el => {
+      el.addEventListener('click', async () => {
+        const sel = document.getElementById('session-select');
+        sel.value = el.dataset.openSession;
+        state.tab = 'functions';
+        syncTabs();
+        await refreshAll();
+      });
+    });
+    document.querySelectorAll('[data-fn-ea]').forEach(el => {
+      el.addEventListener('click', async () => {
+        const q = el.dataset.fnEa || el.dataset.fnName;
+        document.getElementById('fn-input').value = q;
+        await loadFunction(el.dataset.fnEa, el.dataset.fnName);
+      });
+    });
+    const filterEl = document.getElementById('fn-filter');
+    if (filterEl) {
+      filterEl.addEventListener('input', (e) => {
+        state.filterText = e.target.value;
+        render();
+        const next = document.getElementById('fn-filter');
+        if (next) { next.focus(); next.setSelectionRange(next.value.length, next.value.length); }
+      });
+    }
+    const canvas = document.getElementById('cfg-canvas');
+    if (canvas) {
+      let dragging = false, sx = 0, sy = 0;
+      const vp = document.getElementById('cfg-viewport');
+      const applyTf = () => { if (vp) vp.setAttribute('transform', `translate(${state.panX},${state.panY}) scale(${state.zoom})`); };
+      canvas.addEventListener('mousedown', (e) => { if (e.target.tagName === 'BUTTON') return; dragging = true; sx = e.clientX - state.panX; sy = e.clientY - state.panY; });
+      window.addEventListener('mousemove', (e) => { if (!dragging) return; state.panX = e.clientX - sx; state.panY = e.clientY - sy; applyTf(); });
+      window.addEventListener('mouseup', () => { dragging = false; });
+      canvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        state.zoom = Math.min(3, Math.max(0.25, state.zoom * (e.deltaY < 0 ? 1.12 : 0.89)));
+        applyTf();
+      }, { passive: false });
+      document.getElementById('cfg-zin')?.addEventListener('click', () => { state.zoom = Math.min(3, state.zoom * 1.2); applyTf(); });
+      document.getElementById('cfg-zout')?.addEventListener('click', () => { state.zoom = Math.max(0.25, state.zoom / 1.2); applyTf(); });
+      document.getElementById('cfg-reset')?.addEventListener('click', () => { state.zoom = 1; state.panX = 24; state.panY = 24; applyTf(); });
+    }
+  }
+
+  async function loadFunction(ea, name) {
+    const sel = currentSession();
+    const raw = (ea || name || document.getElementById('fn-input').value || '').trim();
+    if (!raw) return;
+    const isAddr = /^0x[0-9a-f]+$/i.test(raw) || /^[0-9a-f]{6,16}$/i.test(raw);
+    const query = Object.assign({}, sel, isAddr ? { ea: raw.startsWith('0x') ? raw : '0x' + raw } : { name: raw });
+    state.tab = 'cfg';
+    syncTabs();
+    await refreshAll(Object.assign({}, query, { tab: 'cfg' }));
+  }
+
+  document.querySelectorAll('.tab').forEach(el => {
+    el.addEventListener('click', () => {
+      state.tab = el.dataset.tab;
+      syncTabs();
+      render();
+    });
+  });
+  document.getElementById('btn-refresh').addEventListener('click', () => refreshAll());
+  document.getElementById('btn-go').addEventListener('click', () => loadFunction());
+  document.getElementById('fn-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') loadFunction(); });
+  document.getElementById('btn-ask-agent').addEventListener('click', async () => {
+    const sel = currentSession();
+    const fn = document.getElementById('fn-input').value.trim();
+    const text = fn
+      ? `请使用 ig5_decompile (style="dossier") 深入分析目标 ${sel.target || ''} 的函数 ${fn}，给出控制流、调用链与已验证结论。`
+      : `请检查当前 IG5 会话状态并推荐优先深挖的关键函数。`;
+    try {
+      await rpcRequest('ui/message', { role: 'user', content: [{ type: 'text', text }] });
+    } catch {}
+  });
+
+  // Boot SEP-1865 handshake
+  (async function init() {
+    render();
+    try {
+      const initRes = await rpcRequest('ui/initialize', {
+        protocolVersion: '2026-01-26',
+        appInfo: { name: 'IG5 Workbench', version: '1.5.0' },
+        appCapabilities: {},
+      });
+      if (initRes) {
+        hostCapabilities = initRes.hostCapabilities || {};
+        applyTheme(initRes.hostContext);
+      }
+      postRpc({ jsonrpc: '2.0', method: 'ui/notifications/initialized', params: {} });
+      await refreshAll();
+    } catch {
+      // Standalone browser preview fallback
+      state.snapshot = { plugin: 'dsh-infinite-gen-5', version: '1.5.0', toolset: 'core', activeToolCount: 8, approvalPolicy: 'two-step', engines: [], sessions: [] };
+      updateTopbar();
+      render();
+    }
+  })();
+})();
+</script>
+</body>
+</html>

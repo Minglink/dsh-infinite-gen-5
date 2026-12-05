@@ -12,6 +12,7 @@ import { ALL_TOOLS } from '../../scripts/fixtures/tool_classification.mjs';
 
 const CORE_BUDGET = 4000;
 const TOOL_BUDGET = 4000;
+const FULL_BUDGET = 19000;
 
 const scratch = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'ig5-tool-surface-'));
 const definitions = new Map();
@@ -39,6 +40,7 @@ try {
     throw new Error(`registered tools differ from the reviewed classification fixture: missing=${classified.filter(n => !definitions.has(n)).join(',') || '-'} extra=${registered.filter(n => !classified.includes(n)).join(',') || '-'}`);
   }
   const rows = registered.map(measure);
+  const fullTotal = rows.reduce((sum, row) => sum + row.tokens, 0);
   const core = CORE_TOOL_NAMES.map(measure);
   const coreTotal = core.reduce((sum, row) => sum + row.tokens, 0);
   // The portable package advertises the tool count in its manifest and INSTALL.txt.
@@ -71,10 +73,26 @@ try {
     console.log(String(row.tokens).padStart(5), String(row.characters).padStart(6), row.name);
   }
   console.log(`core ${CORE_TOOL_NAMES.length} tools: ${coreTotal} tokens (${core.map(row => row.name + '=' + row.tokens).join(', ')})`);
+  console.log(`full ${rows.length} tools: ${fullTotal}/${FULL_BUDGET} tokens`);
   const over = rows.filter(row => row.tokens > TOOL_BUDGET);
   if (coreTotal > CORE_BUDGET) throw new Error(`Core tool surface is ${coreTotal} tokens, over the ${CORE_BUDGET} budget`);
+  if (fullTotal > FULL_BUDGET) throw new Error(`Full tool surface is ${fullTotal} tokens, over the ${FULL_BUDGET} budget`);
   if (over.length) throw new Error(`tool surface over the ${TOOL_BUDGET}-token per-tool budget: ${over.map(row => `${row.name}=${row.tokens}`).join(', ')}`);
-  console.log(`PASS tool surface: full ${rows.length} tools, core ${coreTotal}/${CORE_BUDGET} tokens, largest ${rows.reduce((a, b) => a.tokens >= b.tokens ? a : b).name}`);
+  // Enforce cross-model schema hygiene: Gemini/Antigravity reject empty enum values.
+  const schemaIssues = [];
+  const checkSchema = (toolName, node, loc) => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node.enum)) {
+      for (const [idx, val] of node.enum.entries()) {
+        if (val === '' || val === null || val === undefined) schemaIssues.push(`${toolName}:${loc}.enum[${idx}]`);
+      }
+    }
+    if (node.properties) for (const [k, v] of Object.entries(node.properties)) checkSchema(toolName, v, `${loc}.${k}`);
+    if (node.items) checkSchema(toolName, node.items, `${loc}[]`);
+  };
+  for (const [name, def] of definitions) checkSchema(name, def.parameters, 'parameters');
+  if (schemaIssues.length) throw new Error(`empty/null enum values break Gemini/MCP function declarations: ${schemaIssues.join(', ')}`);
+  console.log(`PASS tool surface: full ${rows.length} tools (${fullTotal}/${FULL_BUDGET} tokens), core ${coreTotal}/${CORE_BUDGET} tokens, largest ${rows.reduce((a, b) => a.tokens >= b.tokens ? a : b).name}`);
 } catch (error) {
   failure = error;
   console.error('FAIL', error.message);
