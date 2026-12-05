@@ -2,9 +2,11 @@
 
 # 无限五代 IG5
 
-**DeepSeek Harness 最强开源逆向工程工作台**
+**一核四端 · 全自动 AI 开源逆向工程工作台**
 
-*静态分析 · 原生调试 · 单函数仿真 · 流量采集 · 解密恢复 · 协议还原 · 智能体协作*
+*DeepSeek Harness · Claude Code · Google Antigravity · OpenAI Codex · 通用 MCP*
+
+*静态反编译 · 内置 xdec · 无头 x64dbg 动调 · Unicorn 仿真脱壳 · 容器解包 · 流量解密 · Pro RE IDE*
 
 <a href="https://github.com/Minglink/dsh-infinite-gen-5/stargazers"><img src="https://img.shields.io/github/stars/Minglink/dsh-infinite-gen-5?style=flat-square&color=yellow&label=%E2%AD%90%20Stars" alt="Stars" /></a>
 <a href="https://github.com/Minglink/dsh-infinite-gen-5/network/members"><img src="https://img.shields.io/github/forks/Minglink/dsh-infinite-gen-5?style=flat-square&color=blue&label=%F0%9F%8D%B4%20Forks" alt="Forks" /></a>
@@ -14,7 +16,9 @@
 <img src="assets/ig5-whale.png" width="20%" alt="无限五代 IG5 · 二进制鲸鱼视觉 · DeepSeek Harness 最强开源逆向工程工作台" />
 <br />
 <a href="#local-install"><img src="https://img.shields.io/badge/Windows_x64-%E4%B8%80%E9%94%AE%E5%AE%89%E8%A3%85-10B981?style=flat-square" alt="Windows x64" /></a>
+<a href="#-多-agent-宿主支持与专属优化一核四端"><img src="https://img.shields.io/badge/%E4%B8%80%E6%A0%B8%E5%9B%9B%E7%AB%AF-DSH_%C2%B7_Claude_%C2%B7_Antigravity_%C2%B7_Codex-3B82F6?style=flat-square" alt="一核四端多 Agent 支持" /></a>
 <img src="https://img.shields.io/badge/%E5%B7%A5%E5%85%B7%E9%9D%A2-Core_8_%C2%B7_Full_44-8B5CF6?style=flat-square" alt="Core 8 / Full 44" />
+<img src="https://img.shields.io/badge/MCP-SEP--1865_App-06B6D4?style=flat-square" alt="MCP SEP-1865 App" />
 <img src="https://img.shields.io/badge/%E6%8A%80%E6%9C%AF%E6%96%87%E6%A1%A3-85%2B%E7%AF%87-0EA5E9?style=flat-square" alt="85+ 文档" />
 <a href="LICENSE"><img src="https://img.shields.io/badge/License-CC_BY--NC--SA_4.0-brightgreen?style=flat-square" alt="License" /></a>
 
@@ -28,9 +32,9 @@
 
 ---
 
-**无限五代（Infinite Gen 5 / IG5，仓库 `dsh-infinite-gen-5`）** 是 DeepSeek Harness（DSH）生态中 **Star 数最高、功能最完整的开源逆向工程插件与可视化工作台**：**44 个分析工具、8 个工作流技能**，把 **Ghidra**（静态）+ **x64dbg**（原生调试）+ **Unicorn**（仿真）三引擎与 **Electron / 多进程跨层观测**、**.NET BSJB 元数据反汇编**、流量采集、解密恢复、协议还原、多智能体协作全部接入同一套工作流。Windows x64 **自包含安装包解压即用，双击 `install.bat` 一键完成安装，不需要商业 IDA**。项目 2026-08-15 创建，已收获 **4,600+ Stars、530+ Forks**，配套 85+ 篇技术文档（数据截至 2026-11-20）。
+**无限五代（Infinite Gen 5 / IG5，仓库 `dsh-infinite-gen-5`）** 是一套面向 **DeepSeek Harness（DSH）、Claude Code、Google Antigravity（反重力）、OpenAI Codex CLI 及任意标准 MCP 客户端**的全栈开源逆向工程插件与专业可视化工作台：**44 个分析工具、8+1 个工作流技能、10 标签 Pro RE IDE 工作台**，把 **Ghidra**（静态）+ **内置 `xdec`**（ARM64/Mach-O）+ **x64dbg**（无头全自动调试）+ **Unicorn**（仿真与 W→X 自动脱壳）与 **PyInstaller/ASAR 容器解包**、**.NET BSJB 元数据反汇编**、HTTP/HTTPS 流量采集、解密恢复、协议还原与多智能体协作全部整合进同一套全自动工作流。Windows x64 **自包含安装包解压即用，多宿主共享同一套 ~413 MB 运行时，不需要商业 IDA**。项目 2026-08-15 创建，已收获 **4,600+ Stars、530+ Forks**，配套 85+ 篇技术文档。
 
-> **English TL;DR** — Infinite Gen 5 (IG5) is the most-starred open-source reverse-engineering plugin and visual workbench for **DeepSeek Harness (DSH)**: **44 tools, 8 workflow skills**, three engines — **Ghidra** (static), **x64dbg** (native debugging), **Unicorn** (emulation) — plus cross-layer Electron/multi-process observation, .NET BSJB IL decoding, HTTP/HTTPS capture, crypto extraction and multi-agent investigation, all behind one DSH plugin. Ships as a ~413 MB self-contained Windows x64 installer (`install.bat`); **no commercial IDA required**. 4,600+ stars. License: CC BY-NC-SA 4.0 (non-commercial).
+> **English TL;DR** — Infinite Gen 5 (IG5, v1.6.0) is a full-auto, multi-host open-source reverse-engineering workbench & MCP platform supporting **DeepSeek Harness (DSH), Claude Code, Google Antigravity, OpenAI Codex CLI, and any Stdio MCP client**: **44 tools, 9 workflow skills, 10-tab Pro RE IDE workbench (Sidecar + SEP-1865 MCP App)**, four engines — **Ghidra** (static), **built-in `xdec`** (AArch64/Mach-O), **x64dbg** (headless native debugging), **Unicorn** (emulation & W→X auto-unpacking) — plus PyInstaller/ASAR container unpacking, .NET BSJB IL decoding, HTTP/HTTPS capture, crypto extraction, and multi-agent investigation. Ships with a shared ~413 MB Windows x64 runtime (`install.bat` / `install_multihost.ps1`); **no commercial IDA required**. 4,600+ stars. License: CC BY-NC-SA 4.0 (non-commercial).
 
 > 仅限自有或合法授权目标的逆向工程、安全审计与教学研究。项目独立维护，与 DeepSeek 官方无隶属或官方背书关系。技术社区论坛：[OpenOrigin](https://openorigin.link/)
 
@@ -86,15 +90,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install_multihost.
 
 ## 🏆 为什么选 IG5（与其他方案对比）
 
-| 能力维度 | **IG5** | IDA Pro | 裸 Ghidra | 通用 MCP 插件 |
+| 能力维度 | **IG5 v1.6.0** | IDA Pro | 裸 Ghidra | 通用 MCP 插件 |
 | :--- | :---: | :---: | :---: | :---: |
-| DSH 智能体工作流原生集成 | ✅ | ❌ | ⚠️ 需自建脚本 | ⚠️ 浅层封装 |
-| 静态 + 调试 + 仿真三引擎一体 | ✅ | ⚠️ 需付费插件 | ⚠️ | ❌ |
+| 多 Agent 原生生态（DSH / Claude / Antigravity / Codex） | ✅ 一核四端 | ❌ | ❌ | ⚠️ 单点薄封装 |
+| 静态 + 内置 xdec + 无头动调 + 仿真脱壳一体 | ✅ | ⚠️ 需付费插件 | ⚠️ | ❌ |
+| 10 标签 Pro RE IDE（双栏 ASM / CFG / ImHex / 熵光谱） | ✅ Sidecar+MCP App | ✅ 桌面 GUI | ✅ 桌面 GUI | ❌ |
 | 内置 HTTP/HTTPS 采集与 TLS 解密 | ✅ | ❌ | ❌ | ❌ |
 | 子代理协作 · 持久调查 · 证据 dossier | ✅ | ❌ | ❌ | ❌ |
-| 自包含安装（免商业授权） | ✅ 一次解压 | ❌ 需购买授权 | ⚠️ 手动配环境 | ⚠️ |
-| AI 审批安全模型 + 审计回溯 | ✅ | ❌ | ❌ | ❌ |
-| 成本 | **免费** | 数千美元/席位 | 免费 | 免费 |
+| 自包含共享运行时（免商业授权） | ✅ 共享 413 MB | ❌ 需购买授权 | ⚠️ 手动配环境 | ⚠️ |
+| 全自动免审批 + 审计回溯 + 断点护栏 | ✅ | ❌ | ❌ | ❌ |
+| 成本 | **免费开源** | 数千美元/席位 | 免费 | 免费 |
 
 **五个决定性差异：**
 
@@ -284,7 +289,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install_multihost.
 ## ❓ FAQ（高频问题直答）
 
 **IG5 是什么？**
-无限五代（Infinite Gen 5 / IG5，仓库 `dsh-infinite-gen-5`）是面向 DeepSeek Harness（DSH）的开源逆向工程插件与可视化工作台，提供 44 个工具、8 个工作流技能，把 Ghidra 静态分析、x64dbg 原生调试、Unicorn 仿真、Electron/多进程跨层观测、.NET BSJB 元数据反汇编、HTTP/HTTPS 流量采集与解密、多智能体调查协作整合进同一套 DSH 工作流。
+无限五代（Infinite Gen 5 / IG5，仓库 `dsh-infinite-gen-5`）是一套面向 **DeepSeek Harness、Claude Code、Google Antigravity、OpenAI Codex 与通用 MCP 客户端**的一核四端开源逆向工程工作台，提供 44 个分析工具、9 个技能与 10 标签 Pro RE IDE 面板，将 Ghidra 静态分析、内置 `xdec`（ARM64/Mach-O）、x64dbg 无头调试、Unicorn 仿真脱壳、PyInstaller/ASAR 容器解包、.NET BSJB 解析、HTTP/HTTPS 流量采集与多智能体协作整合进同一套全自动工作流。
 
 **IG5 与 IDA Pro / Binary Ninja 是什么关系？**
 互补而非替代。IG5 使用 Ghidra 作为静态后端并内置完整运行时，**安装 IG5 不需要购买任何商业反编译器授权**；已有 IDA 的用户也可以通过 `ig5_run_idapython`（审批入口）在授权环境中复用现有脚本。

@@ -1,7 +1,7 @@
 {
   "name": "ig5-workbench",
   "version": "1.6.0",
-  "description": "无限五代 (IG5): Open-source reverse-engineering workbench with Ghidra static analysis, x64dbg headless debugging, Unicorn emulation, HTTP/HTTPS capture, crypto/protocol recovery, and 8 workflow skills.",
+  "description": "无限五代 (IG5 v1.6.0): Full-auto multi-host reverse-engineering workbench & MCP server with Ghidra static analysis, built-in xdec (AArch64/Mach-O), x64dbg headless debugging, Unicorn W->X auto-unpacking, PyInstaller/ASAR unpacking, 10-tab Pro RE IDE, and 9 workflow skills.",
   "author": {
     "name": "Minglink",
     "url": "https://github.com/Minglink"

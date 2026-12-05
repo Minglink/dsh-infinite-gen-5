@@ -30,19 +30,19 @@ export function buildFullWorkbenchHtml({ mode = 'sidecar', clientJsPath = path.j
 ${mode === 'sidecar' ? '<script src="/preload.js"></script>' : ''}
 <style>
   :root {
-    --dsw-alias-bg-module-platform: var(--color-background-primary, #0d1117);
-    --dsw-alias-bg-layer-1: var(--color-background-secondary, rgba(255, 255, 255, 0.035));
-    --dsw-alias-bg-layer-2: var(--color-background-tertiary, rgba(255, 255, 255, 0.06));
-    --dsw-alias-bg-layer-3: rgba(255, 255, 255, 0.09);
-    --dsw-alias-label-primary: var(--color-text-primary, #e5e7eb);
+    --dsw-alias-bg-module-platform: var(--color-background-primary, #070b14);
+    --dsw-alias-bg-layer-1: var(--color-background-secondary, rgba(13, 19, 34, 0.88));
+    --dsw-alias-bg-layer-2: var(--color-background-tertiary, rgba(19, 28, 49, 0.78));
+    --dsw-alias-bg-layer-3: rgba(30, 41, 69, 0.82);
+    --dsw-alias-label-primary: var(--color-text-primary, #f1f5f9);
     --dsw-alias-label-secondary: var(--color-text-secondary, #94a3b8);
     --dsw-alias-label-tertiary: #64748b;
-    --dsw-alias-border-l1: var(--color-border-primary, rgba(255, 255, 255, 0.1));
-    --dsw-alias-border-l2: var(--color-border-primary, rgba(255, 255, 255, 0.14));
+    --dsw-alias-border-l1: var(--color-border-primary, rgba(148, 163, 184, 0.12));
+    --dsw-alias-border-l2: var(--color-border-primary, rgba(148, 163, 184, 0.18));
     --dsw-alias-brand-primary: var(--color-ring-info, #38bdf8);
     --dsw-alias-state-success-primary: var(--color-text-success, #10b981);
     --dsw-alias-state-warn-primary: var(--color-text-warning, #f59e0b);
-    --dsw-alias-state-error-primary: var(--color-text-danger, #ef4444);
+    --dsw-alias-state-error-primary: var(--color-text-danger, #f87171);
   }
   @media (prefers-color-scheme: light) {
     :root:not([data-theme="dark"]) {

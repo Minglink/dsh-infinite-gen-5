@@ -1,11 +1,11 @@
 (() => {
   try {
-    /* 无限五代 (dsh-infinite-gen-5) v1.5.0 全自动专业无头逆向工程工作台
-       视觉系统深度对齐 DeepSeek Harness / Antigravity 现代暗色/亮色自适应设计语言：
-       - 全量采用官方 CSS 变量 tokens (--dsw-alias-*, --ds-*, tabular-nums) + 赛博网格拓扑画布
-       - 原生卡片容器 (.ig5-card)、统计磁贴 (.ig5-stat)、分段胶囊选择器 (.ig5-kinds / .ig5-gran-btn)
+    /* 无限五代 (dsh-infinite-gen-5) v1.6.0 一核四端全自动 Pro RE IDE 逆向工程工作台
+       视觉系统深度对齐专业逆向 IDE（IDA / Binary Ninja / ImHex）与多宿主原生主题（DSH / Antigravity / MCP）：
+       - 全量采用自适应 CSS 变量 tokens (--dsw-alias-*, --ds-*, tabular-nums) + 赛博网格 CFG 拓扑画布
+       - Pro 卡片容器 (.ig5-card)、顶边高亮统计磁贴 (.ig5-stat)、霓虹胶囊导航栏 (.ig5-kinds / .ig5-gran-btn)
        - 全自动快捷控制栏 (.ig5-action-bar)：一键载入样本、重命名/注释、补丁撤销导出、无头 x64dbg 调试控制
-       - 零注入 C 伪代码实时语法高亮 (.ig5-tok-*) + SVG 控制流图 (CFG) + 变量/微代码切片 */
+       - 零注入 C/ASM 双栏语法高亮 (.ig5-tok-*) + SVG 控制流图 (CFG) + ImHex 字节检视 + 熵光谱条 + Unpack Studio */
     window.__ModuleLoader__.load({
       id: "dsh-infinite-gen-5",
       factory: (require) => {
@@ -85,19 +85,20 @@
 .ig5-mobile-only { display: none; }
 .ig5-environment { overflow-wrap: anywhere; }
 
-/* 原生卡片容器 (.lc-card 对齐 + v1.5 玻璃拟态层次) */
+/* 原生卡片容器 (v1.6 Pro RE IDE 玻璃拟态层次) */
 .ig5-card {
-  background: var(--dsw-alias-bg-layer-1, rgba(255, 255, 255, 0.03));
-  border: 1px solid var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.12));
-  border-radius: 11px;
+  background: var(--dsw-alias-bg-layer-1, rgba(13, 19, 34, 0.84));
+  border: 1px solid var(--dsw-alias-border-l2, rgba(148, 163, 184, 0.16));
+  border-radius: 10px;
   margin-bottom: 12px;
   padding: 14px 16px;
   box-sizing: border-box;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 4px 18px rgba(0, 0, 0, 0.18);
   transition: border-color var(--ds-transition-duration, .2s) var(--ds-ease-in-out, ease-in-out), box-shadow var(--ds-transition-duration, .2s) var(--ds-ease-in-out, ease-in-out);
 }
 .ig5-card:hover {
-  border-color: color-mix(in srgb, var(--dsw-alias-brand-primary, #38bdf8) 28%, var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.14)));
+  border-color: color-mix(in srgb, var(--dsw-alias-brand-primary, #38bdf8) 34%, var(--dsw-alias-border-l2, rgba(148, 163, 184, 0.18)));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 6px 22px rgba(0, 0, 0, 0.24);
 }
 .ig5-root::-webkit-scrollbar, .ig5-table-wrap::-webkit-scrollbar, .ig5-code-box::-webkit-scrollbar {
   width: 7px;
@@ -154,47 +155,52 @@
   outline: none;
 }
 
-/* 统计磁贴栅格 (.lc-stat 对齐) */
+/* 统计磁贴栅格 (v1.6 Pro IDE 遥测磁贴) */
 .ig5-stats-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(144px, 1fr));
+  gap: 9px;
 }
 .ig5-stat {
-  background: var(--dsw-alias-bg-layer-2, rgba(255, 255, 255, 0.05));
-  border: 1px solid var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.12));
+  background: var(--dsw-alias-bg-layer-2, rgba(19, 28, 49, 0.72));
+  border: 1px solid var(--dsw-alias-border-l2, rgba(148, 163, 184, 0.15));
+  border-top: 2px solid color-mix(in srgb, var(--dsw-alias-brand-primary, #38bdf8) 42%, transparent);
   border-radius: 8px;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   min-width: 0;
-  padding: 8px 10px;
+  padding: 9px 11px;
   display: flex;
   box-sizing: border-box;
-  transition: border-color var(--ds-transition-duration, .2s) var(--ds-ease-in-out, ease-in-out);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+  transition: border-color var(--ds-transition-duration, .18s) ease, transform var(--ds-transition-duration, .18s) ease;
 }
 .ig5-stat:hover {
-  border-color: var(--dsw-alias-label-secondary, #94a3b8);
+  border-color: color-mix(in srgb, var(--dsw-alias-brand-primary, #38bdf8) 48%, var(--dsw-alias-border-l2, rgba(148, 163, 184, 0.2)));
+  transform: translateY(-1px);
 }
 .ig5-stat-label {
   color: var(--dsw-alias-label-secondary, #94a3b8);
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
   overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
 .ig5-stat-value {
-  color: var(--dsw-alias-label-primary, #e2e8f0);
+  color: var(--dsw-alias-label-primary, #f1f5f9);
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 16px;
+  font-weight: 700;
   overflow: hidden;
   font-variant-numeric: tabular-nums;
-  line-height: 1.3;
+  line-height: 1.28;
 }
 .ig5-stat-sub {
   color: var(--dsw-alias-label-tertiary, #64748b);
@@ -205,13 +211,13 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 分段胶囊选择器 (.lc-kinds / .lc-gran-btn 对齐) */
+/* 分段胶囊选择器 (v1.6 Pro IDE 导航栏) */
 .ig5-kinds {
-  background: var(--dsw-alias-bg-layer-2, rgba(255, 255, 255, 0.05));
-  border: 1px solid var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.12));
-  border-radius: 6px;
-  gap: 2px;
-  padding: 2px;
+  background: var(--dsw-alias-bg-layer-2, rgba(15, 23, 42, 0.72));
+  border: 1px solid var(--dsw-alias-border-l2, rgba(148, 163, 184, 0.16));
+  border-radius: 8px;
+  gap: 3px;
+  padding: 3px;
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
@@ -219,26 +225,28 @@
 .ig5-gran-btn {
   color: var(--dsw-alias-label-secondary, #94a3b8);
   cursor: pointer;
-  transition: color var(--ds-transition-duration, .2s) var(--ds-ease-in-out, ease-in-out);
+  transition: color .16s ease, background-color .16s ease, box-shadow .16s ease;
   background: 0 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: 6px;
   padding: 5px 11px;
   font-family: inherit;
   font-size: 12px;
-  line-height: 1.2;
+  line-height: 1.25;
   font-weight: 500;
   display: inline-flex;
   align-items: center;
   gap: 5px;
 }
 .ig5-gran-btn:hover {
-  color: var(--dsw-alias-label-primary, #e2e8f0);
+  color: var(--dsw-alias-label-primary, #f1f5f9);
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary, #38bdf8) 10%, transparent);
 }
 .ig5-gran-on, .ig5-gran-on:hover {
-  background: var(--dsw-alias-button-primary-fill, #3b82f6);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--dsw-alias-brand-primary, #38bdf8) 92%, #0284c7), #2563eb);
   color: var(--dsw-alias-label-primary-foreground, #ffffff);
   font-weight: 600;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--dsw-alias-brand-primary, #38bdf8) 32%, transparent);
 }
 .ig5-kind-n {
   font-variant-numeric: tabular-nums;
@@ -262,8 +270,9 @@
   box-sizing: border-box;
   transition: border-color var(--ds-transition-duration, .2s) var(--ds-ease-in-out, ease-in-out);
 }
-.ig5-input:focus {
-  border-color: var(--dsw-alias-brand-primary, #3b82f6);
+.ig5-input:focus, .ig5-select:focus {
+  border-color: var(--dsw-alias-brand-primary, #38bdf8);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-brand-primary, #38bdf8) 22%, transparent);
 }
 .ig5-select {
   background: var(--dsw-alias-bg-layer-2, rgba(255, 255, 255, 0.05));
@@ -302,12 +311,14 @@
   cursor: not-allowed;
 }
 .ig5-btn-primary {
-  background: var(--dsw-alias-button-primary-fill, #3b82f6);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--dsw-alias-brand-primary, #38bdf8) 92%, #0284c7), #2563eb);
   color: var(--dsw-alias-label-primary-foreground, #ffffff);
   border-color: transparent;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--dsw-alias-brand-primary, #38bdf8) 26%, transparent);
 }
 .ig5-btn-primary:hover {
-  opacity: .9;
+  filter: brightness(1.08);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--dsw-alias-brand-primary, #38bdf8) 38%, transparent);
 }
 
 /* 状态药丸与徽章 (.lc-detail-tag 对齐) */
@@ -361,12 +372,14 @@
 .ig5-table th {
   position: sticky;
   top: 0;
-  background: var(--dsw-alias-bg-layer-1, rgba(255, 255, 255, 0.03));
+  background: color-mix(in srgb, var(--dsw-alias-bg-layer-1, #0d1322) 92%, transparent);
+  backdrop-filter: blur(8px);
   z-index: 2;
   padding: 8px 12px;
   color: var(--dsw-alias-label-secondary, #94a3b8);
   font-weight: 600;
-  border-bottom: 1px solid var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.12));
+  letter-spacing: 0.02em;
+  border-bottom: 1px solid var(--dsw-alias-border-l2, rgba(148, 163, 184, 0.16));
   font-size: 11px;
 }
 .ig5-table td {
@@ -386,22 +399,23 @@
   background-color: var(--dsw-alias-interactive-bg-hover, rgba(255, 255, 255, 0.04));
 }
 .ig5-table tr.selected {
-  background-color: color-mix(in srgb, var(--dsw-alias-brand-primary, #3b82f6) 16%, transparent);
+  background-color: color-mix(in srgb, var(--dsw-alias-brand-primary, #38bdf8) 15%, transparent);
+  box-shadow: inset 2px 0 0 var(--dsw-alias-brand-primary, #38bdf8);
 }
 
-/* 伪代码与代码展示框 + C 实时语法着色 */
+/* 伪代码与代码展示框 + C/ASM 实时语法着色 */
 .ig5-code-box {
-  background: var(--dsw-alias-bg-layer-2, rgba(15, 23, 42, 0.55));
-  border: 1px solid var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.12));
+  background: var(--dsw-alias-bg-layer-2, rgba(8, 13, 24, 0.82));
+  border: 1px solid var(--dsw-alias-border-l2, rgba(148, 163, 184, 0.16));
   border-radius: 8px;
-  padding: 12px 16px;
-  font-family: var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+  padding: 12px 14px;
+  font-family: var(--ds-font-family-code, ui-monospace, SFMono-Regular, "Cascadia Code", Menlo, Monaco, Consolas, monospace);
   font-size: 12px;
-  line-height: 1.65;
+  line-height: 1.68;
   color: var(--dsw-alias-label-primary, #e2e8f0);
   overflow: auto;
   white-space: pre;
-  max-height: 460px;
+  max-height: 480px;
 }
 .ig5-tok-kw { color: #c084fc; font-weight: 600; }
 .ig5-tok-type { color: #38bdf8; }
@@ -431,13 +445,14 @@
 }
 .ig5-cfg-canvas:active { cursor: grabbing; }
 .ig5-cfg-node { cursor: pointer; outline: none; }
-.ig5-cfg-node rect { fill: var(--dsw-alias-bg-layer-1, #182438); stroke: var(--dsw-alias-brand-primary, #38bdf8); stroke-width: 1.6; transition: stroke-width .15s ease; }
-.ig5-cfg-node:hover rect, .ig5-cfg-node:focus rect { stroke-width: 3; }
+.ig5-cfg-node rect { fill: var(--dsw-alias-bg-layer-1, #0f172a); stroke: var(--dsw-alias-brand-primary, #38bdf8); stroke-width: 1.6; transition: stroke-width .15s ease, filter .15s ease; }
+.ig5-cfg-node:hover rect, .ig5-cfg-node:focus rect { stroke-width: 2.5; filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.42)); }
 .ig5-cfg-node text { fill: var(--dsw-alias-label-primary, #e2e8f0); font-size: 12px; }
 .ig5-cfg-edge { fill: none; stroke-width: 1.8; }
 .ig5-cfg-edge-label { fill: var(--dsw-alias-label-secondary, #94a3b8); font-size: 11px; paint-order: stroke; stroke: var(--dsw-alias-bg-layer-2, #0f172a); stroke-width: 4px; }
-.ig5-code-line { display: block; min-height: 1.6em; }
-.ig5-code-line.focused { background: color-mix(in srgb, var(--dsw-alias-brand-primary, #3b82f6) 18%, transparent); }
+.ig5-code-line { display: block; min-height: 1.6em; padding: 0 4px; border-left: 2px solid transparent; }
+.ig5-code-line:hover { background: color-mix(in srgb, var(--dsw-alias-brand-primary, #38bdf8) 7%, transparent); }
+.ig5-code-line.focused { background: color-mix(in srgb, var(--dsw-alias-brand-primary, #38bdf8) 18%, transparent); border-left-color: var(--dsw-alias-brand-primary, #38bdf8); }
 .ig5-code-line mark { background: #facc15; color: #172033; border-radius: 2px; padding: 0 2px; }
 .ig5-form-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
 .ig5-textarea { box-sizing: border-box; width: 100%; min-height: 120px; padding: 10px; resize: vertical; color: var(--dsw-alias-label-primary, #e2e8f0); background: var(--dsw-alias-bg-layer-2, #101828); border: 1px solid var(--dsw-alias-border-l2, #334155); border-radius: 6px; }

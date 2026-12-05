@@ -2,7 +2,7 @@
   "name": "ig5-workbench",
   "displayName": "无限五代 IG5 · 逆向工程工作台",
   "version": "1.6.0",
-  "description": "开源全链路逆向工程工作台与 MCP App：集成 Ghidra 静态分析、x64dbg 无头调试、Unicorn 仿真、HTTP/HTTPS 采集、加解密/协议还原、8 大工作流技能与侧边栏 SVG CFG 可视化视图。",
+  "description": "无限五代 IG5 v1.6.0 · 全自动多引擎逆向工程工作台（Sidecar 10 标签 Pro RE IDE + SEP-1865 MCP App）：集成 Ghidra 静态分析、内置 xdec (ARM64/Mach-O)、x64dbg 无头调试、Unicorn 自动脱壳、PyInstaller/ASAR 容器解包、HTTP/HTTPS 采集、9 大技能与 ig5-reverser 专用子代理。",
   "logo": "assets/logo.svg",
   "author": {
     "name": "Minglink",
