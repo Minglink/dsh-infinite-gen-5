@@ -804,13 +804,13 @@
           return i >= 0 ? s.slice(i + 1) : s;
         }
 
-        function engineName(engine) { return engine === "ghidra" ? "Ghidra" : engine === "x64dbg" ? "x64dbg" : "Reverse"; }
+        function engineName(engine) { return engine === "ghidra" ? "Ghidra" : engine === "x64dbg" ? "x64dbg" : engine === "xdec" ? "xdec" : "Reverse"; }
         function sessionIdentity(session) { return JSON.stringify([session.key || "", session.target || "", session.engine || "reverse"]); }
         function parseWorkbenchFocus(value) {
           if (typeof value !== "string" || value.length > 8192) return null;
           try {
             var focus = JSON.parse(value);
-            if (focus.v !== 1 || ["reverse", "ghidra"].indexOf(focus.engine) === -1 || typeof focus.target !== "string" || !focus.target || typeof focus.ea !== "string" || !/^0x[0-9a-f]{1,16}$/i.test(focus.ea)) return null;
+            if (focus.v !== 1 || ["reverse", "ghidra", "xdec"].indexOf(focus.engine) === -1 || typeof focus.target !== "string" || !focus.target || typeof focus.ea !== "string" || !/^0x[0-9a-f]{1,16}$/i.test(focus.ea)) return null;
             return { v: 1, engine: focus.engine, target: focus.target, ea: "0x" + BigInt(focus.ea).toString(16), name: typeof focus.name === "string" ? focus.name : "", artifactId: typeof focus.artifactId === "string" ? focus.artifactId : null, projectId: typeof focus.projectId === "string" ? focus.projectId : null };
           } catch (e) { return null; }
         }
@@ -1921,7 +1921,7 @@
               ),
               el("div", { className: "ig5-stat" },
                 el("span", { className: "ig5-stat-label" }, "架构位数 (Arch & Bits)"),
-                el("b", { className: "ig5-stat-value ig5-mono" }, session && session.bits ? session.bits + "-bit " + (session.file_type || "PE/ELF") : "—"),
+                el("b", { className: "ig5-stat-value ig5-mono" }, session && session.bits ? session.bits + "-bit " + (session.file_type || (/\.macho$|\.dylib$/i.test(String(session.target || "")) ? "Mach-O" : "PE/ELF")) : "—"),
                 el("span", { className: "ig5-stat-sub" }, session && session.cpu ? session.cpu : "架构未返回")
               ),
               el("div", { className: "ig5-stat" },
@@ -2210,7 +2210,7 @@
                           f.name,
                           f.is_lib ? el("span", { className: "ig5-chip", style: { fontSize: 10, padding: "1px 4px", marginLeft: 6, opacity: 0.7 } }, "LIB") : null
                         ),
-                        el("td", { style: { textAlign: "right", color: "var(--dsw-alias-label-secondary)" } }, String(f.size))
+                        el("td", { style: { textAlign: "right", color: "var(--dsw-alias-label-secondary)" } }, f.size != null ? String(f.size) : "—")
                       );
                     })
                   )
@@ -2480,7 +2480,7 @@
                                     return el("tr", { key: idx, className: focused.variable === v.name ? "selected" : "", onClick: function () { focusVariable(v.name); }, tabIndex: 0, onKeyDown: function (e) { if (e.key === "Enter") focusVariable(v.name); } },
                                       el("td", { style: { fontWeight: 600, color: "var(--dsw-alias-brand-primary)" } }, v.name),
                                       el("td", null, v.type),
-                                      el("td", null, String(v.size)),
+                                      el("td", null, v.size != null ? String(v.size) : "—"),
                                       el("td", null, v.is_arg === true ? el("span", { className: "ig5-chip read" }, "参数") : v.is_arg === false ? "局部变量" : "角色未提供")
                                     );
                                   })
@@ -2730,7 +2730,7 @@
                         return el("tr", { key: idx },
                           el("td", { style: { color: "var(--dsw-alias-label-secondary)" } }, String(st.ordinal ?? "—")),
                           el("td", { style: { fontWeight: 600, color: "var(--dsw-alias-brand-primary)" } }, st.name),
-                          el("td", null, String(st.size)),
+                          el("td", null, st.size != null ? String(st.size) : "—"),
                           el("td", null, st.is_struct ? el("span", { className: "ig5-chip read" }, "struct") : "type"),
                           el("td", { style: { textAlign: "right" } },
                             el("button", {
@@ -2777,7 +2777,7 @@
                             el("td", { style: { color: "var(--dsw-alias-brand-primary)", fontWeight: 600 } }, item.name),
                             el("td", null, item.start),
                             el("td", null, item.end),
-                            el("td", null, String(item.size)),
+                            el("td", null, item.size != null ? String(item.size) : "—"),
                             el("td", { style: { color: item.perm && item.perm.indexOf("w") !== -1 ? "var(--dsw-alias-state-warn-primary)" : "var(--dsw-alias-state-success-primary)" } }, item.perm),
                             el("td", { style: { color: "var(--dsw-alias-label-secondary)" } }, item.class)
                           );
