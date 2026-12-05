@@ -22,7 +22,7 @@
 
 <a href="#local-install">🚀 快速安装</a> · <a href="#-30-秒看懂-ig5">⚡ 30 秒看懂</a> · <a href="#-多-agent-宿主支持与专属优化一核四端">🤖 多 Agent 支持</a> · <a href="#-为什么选-ig5与其他方案对比">🏆 方案对比</a> · <a href="#-faq高频问题直答">❓ FAQ</a> · <a href="#documentation">📚 文档</a> · <a href="#community">💬 社区</a> · <a href="llms.txt">🤖 llms.txt</a>
 
-<img src="assets/banner.png" alt="无限五代 IG5 · AI 驱动的专业逆向工作台" width="100%" />
+<img src="assets/banner.png" alt="无限五代 IG5 v1.6.0 · 一核四端全自动 AI 逆向工程工作台" width="100%" />
 
 </div>
 
@@ -62,6 +62,10 @@
 </details>
 
 ## 🤖 多 Agent 宿主支持与专属优化（一核四端）
+
+<p align="center">
+  <img src="assets/multihost-architecture.png" alt="无限五代 IG5 v1.6.0 · 一核四端多 Agent 逆向架构" width="100%" />
+</p>
 
 IG5 采用 **「单一核心引擎 + 多宿主原生适配」** 架构，通过零外部依赖的 Stdio MCP 服务端（`mcp_server.js`）与宿主桥接层（`source/mcp_host_bridge.js`），原生支持四大主流 AI 编程/逆向 Agent 宿主及任意标准 MCP 客户端，并**自动共享同一套 `runtimes/` 引擎目录（~413 MB，零重复拷贝）**：
 
