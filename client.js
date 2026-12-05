@@ -1579,7 +1579,7 @@
               { style: { marginBottom: 12, display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 } },
               el(Ig5NavTabs, {
                 activeTab: activeTab,
-                onSelectTab: setActiveTab,
+                onSelectTab: function (tab) { setActiveTab(tab); setFocusNotice(""); },
                 nFuncs: (currentSession && currentSession.n_funcs) || null,
               }),
               el("div", { className: "ig5-card-sub ig5-mono" },
@@ -1921,7 +1921,7 @@
               ),
               el("div", { className: "ig5-stat" },
                 el("span", { className: "ig5-stat-label" }, "架构位数 (Arch & Bits)"),
-                el("b", { className: "ig5-stat-value ig5-mono" }, session && session.bits ? session.bits + "-bit " + (session.file_type || (/\.macho$|\.dylib$/i.test(String(session.target || "")) ? "Mach-O" : "PE/ELF")) : "—"),
+                el("b", { className: "ig5-stat-value ig5-mono" }, session && session.bits ? session.bits + "-bit " + (session.file_type || (session.format ? String(session.format).toUpperCase() : (/\.macho$|\.dylib$/i.test(String(session.target || "")) ? "Mach-O" : "PE/ELF"))) : "—"),
                 el("span", { className: "ig5-stat-sub" }, session && session.cpu ? session.cpu : "架构未返回")
               ),
               el("div", { className: "ig5-stat" },
