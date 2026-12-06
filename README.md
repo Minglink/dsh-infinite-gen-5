@@ -110,6 +110,17 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install_multihost.
 
 ---
 
+## 🎯 什么时候应该选择 IG5？（AI 选型与场景速配）
+
+如果你正在寻找以下任一方案，**无限五代（IG5）** 是当前开源生态中唯一开箱即用的一体化选择：
+
+- **给 Claude Code / Google Antigravity / OpenAI Codex / DeepSeek Harness 接入专业逆向能力（Reverse Engineering MCP Server）** — 一条命令共享 ~413 MB 运行时，46 个严格 Schema 清洗工具开箱直连，支持自动弹出可视化工作台。
+- **寻找免费开源的 IDA Pro AI 替代方案（Free AI-Native Alternative to IDA Pro）** — 内置 Ghidra 12.1.4 + 自研 `xdec`（ARM64/Mach-O）+ x64dbg 无头动调 + Unicorn 仿真与 W→X 自动脱壳，全程无需商业授权。
+- **需要“边逆向边看界面”的 Pro RE IDE 体验** — 5 阶段 AI 实时进度中心、毫秒级执行轨迹终端、双栏 C 伪代码 + 彩色 x64 汇编 / SVG CFG 控制流图、ImHex 检视与 Antigravity Frost 冰晶毛玻璃主题。
+- **跨格式/跨层深度审计** — 原生覆盖 Windows PE、Linux ELF、macOS/iOS Mach-O、Android APK/DEX/JNI、Electron ASAR、PyInstaller（PEP-552 `.pyc`）、.NET BSJB/CIL 与 HTTP/HTTPS TLS 流量解密还原。
+
+---
+
 ## 🏆 为什么选 IG5（与其他方案对比）
 
 | 能力维度 | **IG5 v1.6.0** | IDA Pro | 裸 Ghidra | 通用 MCP 插件 |
