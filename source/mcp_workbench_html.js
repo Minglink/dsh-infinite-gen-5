@@ -124,7 +124,9 @@ ${mode === 'sidecar' ? '<script src="/preload.js"></script>' : ''}
   if (!bgCtx || !ctx) return;
 
   const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let enabled = !reduceMotion;
+  let savedSnow = null;
+  try { savedSnow = window.localStorage && window.localStorage.getItem('ig5_snow'); } catch {}
+  let enabled = savedSnow === '0' ? false : (savedSnow === '1' ? true : !reduceMotion);
   let w = 0, h = 0, dpr = 1;
   const COUNT = 110;
   const flakes = [];
@@ -237,16 +239,16 @@ ${mode === 'sidecar' ? '<script src="/preload.js"></script>' : ''}
         : kind === 'dendrite' ? (6.5 + Math.random() * 8.0)
         : kind === 'star' ? (3.2 + Math.random() * 3.8)
         : (1.2 + Math.random() * 2.4),
-      vy: (0.24 + Math.random() * 0.52) * depth,
-      vx: (-0.16 + Math.random() * 0.32) * depth,
+      vy: (0.09 + Math.random() * 0.19) * depth,
+      vx: (-0.06 + Math.random() * 0.12) * depth,
       depth,
-      swayAmp: (0.30 + Math.random() * 0.65) * depth,
-      swayFreq: 0.005 + Math.random() * 0.009,
+      swayAmp: (0.12 + Math.random() * 0.24) * depth,
+      swayFreq: 0.0024 + Math.random() * 0.0042,
       phase: Math.random() * Math.PI * 2,
       twinklePhase: Math.random() * Math.PI * 2,
-      twinkleSpeed: 0.018 + Math.random() * 0.032,
+      twinkleSpeed: 0.012 + Math.random() * 0.022,
       rot: Math.random() * Math.PI,
-      vrot: (Math.random() - 0.5) * 0.012,
+      vrot: (Math.random() - 0.5) * 0.0045,
       alpha: kind === 'nearBokeh' ? (0.14 + Math.random() * 0.18)
         : kind === 'dendrite' ? (0.30 + Math.random() * 0.36)
         : kind === 'star' ? (0.26 + Math.random() * 0.32)
@@ -354,7 +356,7 @@ ${mode === 'sidecar' ? '<script src="/preload.js"></script>' : ''}
     if (enabled) {
       t += 1;
       mouseVx *= 0.94;
-      const windGust = Math.sin(t * 0.006) * 0.28 + Math.sin(t * 0.017) * 0.12;
+      const windGust = Math.sin(t * 0.0028) * 0.10 + Math.sin(t * 0.0075) * 0.04;
       const isLight = curTheme === 'light';
       const rgb = isLight ? '115, 162, 210' : '236, 248, 255';
 
@@ -404,8 +406,10 @@ ${mode === 'sidecar' ? '<script src="/preload.js"></script>' : ''}
   window.__ig5SnowEnabled = function () { return enabled; };
   window.__ig5ToggleSnow = function () {
     enabled = !enabled;
+    try { if (window.localStorage) window.localStorage.setItem('ig5_snow', enabled ? '1' : '0'); } catch {}
     drawFrostBranches();
     if (!enabled) ctx.clearRect(0, 0, w, h);
+    try { window.dispatchEvent(new CustomEvent('ig5-snow-changed', { detail: enabled })); } catch {}
     return enabled;
   };
 })();
