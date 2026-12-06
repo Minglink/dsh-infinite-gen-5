@@ -300,6 +300,8 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: all var(--ds-transition-duration, .2s) var(--ds-ease-in-out, ease-in-out);
 }
 .ig5-btn:hover {
@@ -527,7 +529,155 @@
   display: inline-block;
 }
 @keyframes ig5Pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+@keyframes ig5Shimmer { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
 .ig5-pulse { animation: ig5Pulse 1.2s ease-in-out infinite; }
+
+/* AI 全自动任务进度与实时轨迹面板 (v1.6.0 Pro Mission Control) */
+.ig5-mission {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg,
+    color-mix(in srgb, var(--dsw-alias-brand-primary, #38bdf8) 9%, var(--dsw-alias-bg-layer-1, rgba(12, 18, 32, 0.92))),
+    color-mix(in srgb, #6366f1 7%, var(--dsw-alias-bg-layer-1, rgba(12, 18, 32, 0.92))) 55%,
+    var(--dsw-alias-bg-layer-1, rgba(12, 18, 32, 0.92)));
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-brand-primary, #38bdf8) 32%, var(--dsw-alias-border-l2, rgba(148, 163, 184, 0.2)));
+  border-radius: 12px;
+  padding: 13px 16px;
+  margin-bottom: 12px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 8px 26px rgba(0, 0, 0, 0.26);
+}
+.ig5-mission-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.ig5-mission-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary, #f1f5f9);
+}
+.ig5-mission-bar {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--dsw-alias-label-secondary, #94a3b8) 18%, transparent);
+  overflow: hidden;
+  margin-bottom: 11px;
+}
+.ig5-mission-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #06b6d4, #3b82f6, #8b5cf6, #06b6d4);
+  background-size: 200% 100%;
+  transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ig5-mission-bar-fill.active {
+  animation: ig5Shimmer 2.2s linear infinite;
+}
+.ig5-stepper {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (max-width: 760px) {
+  .ig5-stepper { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.ig5-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--dsw-alias-bg-layer-2, rgba(19, 29, 51, 0.84)) 82%, transparent);
+  border: 1px solid var(--dsw-alias-border-l1, rgba(148, 163, 184, 0.14));
+  min-width: 0;
+  transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease;
+}
+.ig5-step.done {
+  border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary, #34d399) 42%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-state-success-primary, #34d399) 8%, var(--dsw-alias-bg-layer-2, rgba(19, 29, 51, 0.84)));
+}
+.ig5-step.active {
+  border-color: color-mix(in srgb, var(--dsw-alias-brand-primary, #38bdf8) 72%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary, #38bdf8) 13%, var(--dsw-alias-bg-layer-2, rgba(19, 29, 51, 0.84)));
+  box-shadow: 0 0 14px color-mix(in srgb, var(--dsw-alias-brand-primary, #38bdf8) 24%, transparent);
+}
+.ig5-step-num {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--dsw-alias-bg-layer-3, rgba(30, 44, 74, 0.88));
+  color: var(--dsw-alias-label-secondary, #94a3b8);
+}
+.ig5-step.done .ig5-step-num {
+  background: color-mix(in srgb, var(--dsw-alias-state-success-primary, #34d399) 22%, transparent);
+  color: var(--dsw-alias-state-success-primary, #34d399);
+}
+.ig5-step.active .ig5-step-num {
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary, #38bdf8) 26%, transparent);
+  color: var(--dsw-alias-brand-primary, #38bdf8);
+}
+.ig5-step-body { min-width: 0; flex: 1; }
+.ig5-step-name {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary, #f1f5f9);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ig5-step-sub {
+  font-size: 10.5px;
+  color: var(--dsw-alias-label-secondary, #94a3b8);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+.ig5-trace-feed {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--dsw-alias-bg-module-platform, #060a13) 84%, transparent);
+  border: 1px solid var(--dsw-alias-border-l1, rgba(148, 163, 184, 0.14));
+  max-height: 122px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ig5-trace-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--dsw-alias-label-secondary, #94a3b8);
+}
+.ig5-trace-row strong { color: var(--dsw-alias-label-primary, #f1f5f9); font-weight: 600; }
+.ig5-btn-cyber {
+  background: linear-gradient(135deg, #06b6d4, #2563eb 55%, #7c3aed);
+  color: #ffffff;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  box-shadow: 0 2px 12px rgba(37, 99, 235, 0.35);
+  font-weight: 600;
+}
+.ig5-btn-cyber:hover {
+  filter: brightness(1.1);
+  box-shadow: 0 4px 16px rgba(56, 189, 248, 0.45);
+}
 
 /* 底部输入框徽章 */
 .ig5-badge-wrap { display: flex; justify-content: center; width: 100%; }
@@ -1493,6 +1643,216 @@
           );
         }
 
+        /* ── AI 全自动任务进度与实时执行轨迹面板 (v1.6.0 Pro Mission Control) ── */
+        var AI_PIPELINE_STAGES = [
+          { id: "open", num: "01", label: "样本载入", desc: "引擎绑定 / 格式识别" },
+          { id: "triage", num: "02", label: "静态分诊", desc: "熵值 / 加壳 / 导入指纹" },
+          { id: "decompile", num: "03", label: "反编译 & CFG", desc: "伪代码 / 控制流 / IR" },
+          { id: "dynamic", num: "04", label: "动调 / 仿真", desc: "x64dbg / Unicorn 脱壳" },
+          { id: "verify", num: "05", label: "证据与报告", desc: "留痕审计 / 补丁验证" },
+        ];
+        function stageOrderOf(id) {
+          for (var i = 0; i < AI_PIPELINE_STAGES.length; i++) if (AI_PIPELINE_STAGES[i].id === id) return i;
+          return -1;
+        }
+        function inferStageFromTool(tool) {
+          if (!tool) return "idle";
+          if (tool === "ig5_open" || tool === "ig5_doctor" || tool === "ig5_status" || tool === "ig5_profile") return "open";
+          if (tool === "ig5_scan" || tool === "ig5_fingerprint" || tool === "ig5_strings" || tool === "ig5_listing" || tool === "ig5_package") return "triage";
+          if (tool === "ig5_funcs" || tool === "ig5_decompile" || tool === "ig5_cfg" || tool === "ig5_xrefs" || tool === "ig5_calls" || tool === "ig5_ir" || tool === "ig5_microcode" || tool === "ig5_slice" || tool === "ig5_stack" || tool === "ig5_switches" || tool === "ig5_vtables") return "decompile";
+          if (tool === "ig5_dbg" || tool === "ig5_emulate" || tool === "ig5_app_observe" || tool === "ig5_capture" || tool === "ig5_capture_control") return "dynamic";
+          return "verify";
+        }
+        function Ig5AiMissionControl(props) {
+          var dash = props.dash || {};
+          var session = props.currentSession || null;
+          var runningJob = props.runningJob || null;
+          var showTracePair = react.useState(true), showTrace = showTracePair[0], setShowTrace = showTracePair[1];
+          var themePair = react.useState(function () {
+            try { return document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark"; } catch (e) { return "dark"; }
+          }), theme = themePair[0], setTheme = themePair[1];
+          var autoPair = react.useState({ running: false, activeStage: null, completed: {}, note: "", trace: [] }), autoState = autoPair[0], setAutoState = autoPair[1];
+
+          function toggleTheme() {
+            var next = theme === "dark" ? "light" : "dark";
+            setTheme(next);
+            try { document.documentElement.setAttribute("data-theme", next); } catch (e) {}
+          }
+
+          function pushLocalTrace(entry) {
+            setAutoState(function (prev) {
+              var list = [entry].concat(prev.trace).slice(0, 16);
+              return Object.assign({}, prev, { trace: list });
+            });
+          }
+
+          function runAutoPipeline() {
+            if (autoState.running || !session) return;
+            var target = session.target;
+            var eng = session.engine || "reverse";
+            var tsNow = function () { return new Date().toISOString().slice(11, 19); };
+            setAutoState({ running: true, activeStage: "triage", completed: { open: basename(target) + " · " + engineName(eng) }, note: "⚡ 正在全自动执行 静态分诊 → 函数发现 → 入口反编译…", trace: [] });
+            var t0 = Date.now();
+            var triagePromise = eng === "xdec"
+              ? Promise.resolve({ skipped: true, note: "xdec 只读通道直通函数发现" })
+              : runWorkbenchAction("ig5_scan", { target: target, engine: eng }).catch(function (e) { return { warn: String(e.message || e) }; });
+            triagePromise.then(function (scanRes) {
+              var ms1 = Date.now() - t0;
+              pushLocalTrace({ id: "loc-triage-" + Date.now(), ts: tsNow(), tool: eng === "xdec" ? "ig5_profile" : "ig5_scan", stage: "triage", target: basename(target), status: "ok", durationMs: ms1, summary: scanRes && scanRes.skipped ? "xdec 直通" : "分诊完成" });
+              setAutoState(function (prev) {
+                return Object.assign({}, prev, {
+                  activeStage: "decompile",
+                  completed: Object.assign({}, prev.completed, { triage: scanRes && scanRes.skipped ? "xdec 直通" : "扫描完成 (" + ms1 + "ms)" }),
+                  note: "⚡ 阶段 3/5：正在自动检索核心函数并反编译首条入口…",
+                });
+              });
+              var t1 = Date.now();
+              return runWorkbenchAction("ig5_funcs", { target: target, engine: eng, limit: 20 }).then(function (fnRes) {
+                var fns = (fnRes && (fnRes.funcs || fnRes.functions || fnRes.rows)) || [];
+                var first = fns.find(function (f) { return f && !f.is_lib && f.ea; }) || fns[0] || null;
+                var ms2 = Date.now() - t1;
+                pushLocalTrace({ id: "loc-funcs-" + Date.now(), ts: tsNow(), tool: "ig5_funcs", stage: "decompile", target: basename(target), ea: first && first.ea, status: "ok", durationMs: ms2, summary: "发现 " + fns.length + " 个函数" });
+                if (!first || !first.ea) {
+                  setAutoState(function (prev) {
+                    return Object.assign({}, prev, {
+                      running: false,
+                      activeStage: null,
+                      completed: Object.assign({}, prev.completed, { decompile: fns.length + " 函数" }),
+                      note: "✓ 全自动分析完成（未检索到可反编译入口函数）",
+                    });
+                  });
+                  return;
+                }
+                var t2 = Date.now();
+                return runWorkbenchAction("ig5_decompile", { target: target, engine: eng, ea: first.ea }).then(function () {
+                  var ms3 = Date.now() - t2;
+                  pushLocalTrace({ id: "loc-dec-" + Date.now(), ts: tsNow(), tool: "ig5_decompile", stage: "decompile", target: basename(target), ea: first.ea, status: "ok", durationMs: ms3, summary: (first.name || first.ea) + " 已反编译" });
+                  setAutoState(function (prev) {
+                    return Object.assign({}, prev, {
+                      running: false,
+                      activeStage: null,
+                      completed: Object.assign({}, prev.completed, { decompile: (first.name || first.ea) + " (" + ms3 + "ms)" }),
+                      note: "✓ 全自动流水线完成：已自动定位并反编译 " + (first.name || first.ea) + " (" + first.ea + ")",
+                    });
+                  });
+                  if (typeof props.onNavigate === "function") props.onNavigate({ ea: first.ea, name: first.name || "" });
+                  if (typeof props.onRefresh === "function") props.onRefresh();
+                });
+              });
+            }).catch(function (err) {
+              pushLocalTrace({ id: "loc-err-" + Date.now(), ts: tsNow(), tool: "auto_pipeline", stage: "decompile", target: basename(target), status: "error", durationMs: 0, error: String(err.message || err) });
+              setAutoState(function (prev) {
+                return Object.assign({}, prev, { running: false, activeStage: null, note: "✗ 自动流水线中断: " + String(err.message || err) });
+              });
+            });
+          }
+
+          var dashRecent = Array.isArray(dash.recent) ? dash.recent : [];
+          var runningDetail = dash.runningDetail || (dash.running ? { tool: dash.running, stage: inferStageFromTool(dash.running), target: session ? basename(session.target) : null } : null);
+          var isBusy = Boolean(autoState.running || runningDetail || runningJob);
+          var activeStage = autoState.activeStage || (runningDetail && runningDetail.stage) || (runningJob ? "open" : null);
+
+          var doneMap = Object.assign({}, autoState.completed);
+          if (session) doneMap.open = basename(session.target) + " · " + engineName(session.engine);
+          for (var r = 0; r < dashRecent.length; r++) {
+            var item = dashRecent[r];
+            if (item && item.status === "ok" && item.stage && !doneMap[item.stage]) {
+              doneMap[item.stage] = item.tool + (item.durationMs != null ? " (" + item.durationMs + "ms)" : "");
+            }
+          }
+          if (dash.last && !activeStage) {
+            var lastSt = inferStageFromTool(dash.last);
+            if (lastSt !== "idle" && !doneMap[lastSt]) doneMap[lastSt] = dash.last;
+          }
+
+          var doneCount = 0;
+          for (var si = 0; si < AI_PIPELINE_STAGES.length; si++) {
+            if (doneMap[AI_PIPELINE_STAGES[si].id]) doneCount += 1;
+          }
+          var pct = isBusy ? Math.max(18, Math.min(92, Math.round(((doneCount + 0.5) / AI_PIPELINE_STAGES.length) * 100))) : Math.round((doneCount / AI_PIPELINE_STAGES.length) * 100);
+          var mergedTrace = autoState.trace.concat(dashRecent).slice(0, 6);
+
+          var headline = isBusy
+            ? (autoState.note || ("⚡ AI 正在执行 " + ((runningDetail && runningDetail.tool) || (runningJob && runningJob.label) || "分析任务") + (runningDetail && runningDetail.ea ? " @ " + runningDetail.ea : "")))
+            : (autoState.note || (session ? ("AI 全自动逆向流水线 · 当前样本 " + basename(session.target) + (dash.last ? " · 最近执行 " + dash.last : "")) : "AI 全自动逆向引擎就绪 · 载入样本或等待 Agent 下发任务"));
+
+          return el("div", { className: "ig5-mission", "aria-label": "AI 全自动逆向实时进度面板" },
+            el("div", { className: "ig5-mission-head" },
+              el("div", { className: "ig5-mission-title" },
+                el("span", {
+                  className: "ig5-dot " + (isBusy ? "ig5-pulse" : ""),
+                  style: {
+                    width: 8, height: 8,
+                    background: isBusy ? "var(--dsw-alias-brand-primary, #38bdf8)" : (session ? "var(--dsw-alias-state-success-primary, #34d399)" : "var(--dsw-alias-label-tertiary, #64748b)"),
+                    boxShadow: isBusy ? "0 0 10px var(--dsw-alias-brand-primary, #38bdf8)" : "none"
+                  }
+                }),
+                el("span", null, headline),
+                el("span", { className: "ig5-chip ig5-mono " + (isBusy ? "read" : "success") }, isBusy ? ("执行中 " + pct + "%") : ("进度 " + pct + "%"))
+              ),
+              el("div", { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" } },
+                session ? el("button", {
+                  className: "ig5-btn ig5-btn-cyber",
+                  disabled: autoState.running,
+                  title: "一键全自动依次执行：静态分诊 → 核心函数发现 → 入口反编译并自动聚焦代码与控制流图",
+                  onClick: runAutoPipeline
+                }, autoState.running ? "⚡ 流水线运行中…" : "🚀 一键全自动逆向") : null,
+                el("button", {
+                  className: "ig5-btn",
+                  title: "切换暗色/亮色 Pro IDE 主题",
+                  onClick: toggleTheme
+                }, theme === "dark" ? "☀️ 亮色" : "🌙 暗色"),
+                el("button", {
+                  className: "ig5-btn",
+                  onClick: function () { setShowTrace(function (v) { return !v; }); }
+                }, showTrace ? "隐藏轨迹" : "展开轨迹 (" + mergedTrace.length + ")")
+              )
+            ),
+            el("div", { className: "ig5-mission-bar" },
+              el("div", { className: "ig5-mission-bar-fill" + (isBusy ? " active" : ""), style: { width: Math.max(4, pct) + "%" } })
+            ),
+            el("div", { className: "ig5-stepper" },
+              AI_PIPELINE_STAGES.map(function (st) {
+                var isAct = activeStage === st.id;
+                var isDone = !isAct && Boolean(doneMap[st.id]);
+                var subText = isAct
+                  ? ((runningDetail && runningDetail.tool) || "执行中…")
+                  : (doneMap[st.id] || st.desc);
+                return el("div", { key: st.id, className: "ig5-step" + (isAct ? " active" : isDone ? " done" : "") },
+                  el("span", { className: "ig5-step-num ig5-mono" }, isDone ? "✓" : isAct ? "⚡" : st.num),
+                  el("div", { className: "ig5-step-body" },
+                    el("div", { className: "ig5-step-name" }, st.label),
+                    el("div", { className: "ig5-step-sub ig5-mono", title: subText }, subText)
+                  )
+                );
+              })
+            ),
+            showTrace ? el("div", { className: "ig5-trace-feed ig5-mono" },
+              runningDetail ? el("div", { className: "ig5-trace-row" },
+                el("span", { className: "ig5-chip read" }, "⚡ RUN"),
+                el("strong", null, runningDetail.tool),
+                el("span", null, (runningDetail.target || "") + (runningDetail.ea ? " @ " + runningDetail.ea : "") + " · 正在执行…")
+              ) : null,
+              mergedTrace.length
+                ? mergedTrace.map(function (tr, idx) {
+                    return el("div", { key: tr.id || idx, className: "ig5-trace-row" },
+                      el("span", { style: { opacity: 0.65 } }, "[" + (tr.ts || "--:--:--") + "]"),
+                      el("span", { className: "ig5-chip " + (tr.status === "error" ? "write" : "success") }, tr.status === "error" ? "✗ ERR" : "✓ OK"),
+                      el("strong", null, tr.tool),
+                      el("span", { style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } },
+                        (tr.target ? tr.target + " " : "") + (tr.ea ? "@ " + tr.ea + " " : "") + (tr.summary || tr.error || "")
+                      ),
+                      tr.durationMs != null ? el("span", { style: { marginLeft: "auto", opacity: 0.7 } }, tr.durationMs + "ms") : null
+                    );
+                  })
+                : el("div", { className: "ig5-trace-row" },
+                    el("span", { className: "ig5-chip" }, "IDLE"),
+                    el("span", null, "实时 AI 执行轨迹将在此滚动显示每次工具调用的阶段、目标地址与耗时（点击「🚀 一键全自动逆向」或由 Agent 下达任务即可实时追踪）。")
+                  )
+            ) : null
+          );
+        }
+
         /* ── 核心工作台主界面 (Professional Workbench) ── */
         function Ig5Workbench(props) {
           useStyleOnce();
@@ -1563,6 +1923,14 @@
               runningCount: runningJobs.length,
               runningJob: runningJobs[0] || null,
               dash: dash,
+            }),
+            // 1a. AI 全自动逆向实时进度与轨迹控制中心 (Mission Control)
+            el(Ig5AiMissionControl, {
+              currentSession: currentSession,
+              runningJob: runningJobs[0] || null,
+              dash: dash,
+              onNavigate: navigate,
+              onRefresh: bumpRefresh,
             }),
             // 1b. 全自动快捷控制栏（一键打开样本、地址跳转、关闭会话）
             el(Ig5QuickActionBar, {
@@ -4128,6 +4496,7 @@
         exports.__test.renderColoredAsmRows = renderColoredAsmRows;
         exports.__test.renderImHexInspector = renderImHexInspector;
         exports.__test.renderEntropyRibbon = renderEntropyRibbon;
+        exports.__test.AiMissionControl = Ig5AiMissionControl;
         return module.exports;
       },
     });

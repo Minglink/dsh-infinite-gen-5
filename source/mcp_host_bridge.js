@@ -187,7 +187,19 @@ export async function createIg5McpHost({
   let notifyTimer = null;
   let bridgeServer = null;
   let bridgeStateFile = null;
-  const dashState = { calls: 0, errors: 0, last: null, running: null };
+  const dashState = { calls: 0, errors: 0, last: null, running: null, runningDetail: null, recent: [] };
+  function classifyAiStage(toolName) {
+    if (!toolName) return 'idle';
+    if (toolName === 'ig5_open' || toolName === 'ig5_doctor' || toolName === 'ig5_status' || toolName === 'ig5_profile') return 'open';
+    if (toolName === 'ig5_scan' || toolName === 'ig5_fingerprint' || toolName === 'ig5_strings' || toolName === 'ig5_listing' || toolName === 'ig5_package') return 'triage';
+    if (toolName === 'ig5_funcs' || toolName === 'ig5_decompile' || toolName === 'ig5_cfg' || toolName === 'ig5_xrefs' || toolName === 'ig5_calls' || toolName === 'ig5_ir' || toolName === 'ig5_microcode' || toolName === 'ig5_slice' || toolName === 'ig5_stack' || toolName === 'ig5_switches' || toolName === 'ig5_vtables') return 'decompile';
+    if (toolName === 'ig5_dbg' || toolName === 'ig5_emulate' || toolName === 'ig5_app_observe' || toolName === 'ig5_capture' || toolName === 'ig5_capture_control') return 'dynamic';
+    return 'verify';
+  }
+  function pushDashRecent(entry) {
+    dashState.recent.unshift(entry);
+    if (dashState.recent.length > 24) dashState.recent.length = 24;
+  }
 
   const sessionId = `mcp-session-${randomBytes(6).toString('hex')}`;
   const mcpAgent = {
@@ -654,11 +666,19 @@ export async function createIg5McpHost({
         }
       }
 
+      const startedAt = Date.now();
+      const targetHint = cleanArgs?.path || cleanArgs?.target || null;
+      const eaHint = cleanArgs?.ea || cleanArgs?.address || cleanArgs?.func || null;
+      const traceId = `tr-${startedAt}-${callSeq}`;
+      const stage = classifyAiStage(name);
       dashState.running = name;
       dashState.last = name;
+      dashState.runningDetail = { id: traceId, tool: name, stage, target: targetHint ? path.basename(String(targetHint)) : null, ea: eaHint ? String(eaHint) : null, startedAt };
       const value = await definition.execute(cleanArgs, execution);
       dashState.calls += 1;
       dashState.running = null;
+      dashState.runningDetail = null;
+      pushDashRecent({ id: traceId, ts: new Date().toISOString().slice(11, 19), tool: name, stage, target: targetHint ? path.basename(String(targetHint)) : null, ea: eaHint ? String(eaHint) : null, engine: cleanArgs?.engine || null, status: 'ok', durationMs: Date.now() - startedAt });
       if (IG5_WRITE_TOOLS.has(name)) {
         const postListeners = [...(eventListeners.get('tools/post-execute') || [])];
         for (const listener of postListeners) {
@@ -678,7 +698,21 @@ export async function createIg5McpHost({
     } catch (error) {
       dashState.calls += 1;
       dashState.errors += 1;
+      const failedDetail = dashState.runningDetail;
       dashState.running = null;
+      dashState.runningDetail = null;
+      pushDashRecent({
+        id: failedDetail?.id || `tr-${Date.now()}-${callSeq}`,
+        ts: new Date().toISOString().slice(11, 19),
+        tool: name,
+        stage: classifyAiStage(name),
+        target: failedDetail?.target || null,
+        ea: failedDetail?.ea || null,
+        engine: cleanArgs?.engine || null,
+        status: 'error',
+        durationMs: failedDetail?.startedAt ? Date.now() - failedDetail.startedAt : 0,
+        error: String(error?.message || error).slice(0, 140),
+      });
       if (IG5_WRITE_TOOLS.has(name)) {
         const postListeners = [...(eventListeners.get('tools/post-execute') || [])];
         for (const listener of postListeners) {

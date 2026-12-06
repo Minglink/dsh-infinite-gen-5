@@ -22,7 +22,7 @@ export function buildFullWorkbenchHtml({ mode = 'sidecar', clientJsPath = path.j
   const isMcpApp = mode === 'mcp-app';
 
   return `<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -30,36 +30,34 @@ export function buildFullWorkbenchHtml({ mode = 'sidecar', clientJsPath = path.j
 ${mode === 'sidecar' ? '<script src="/preload.js"></script>' : ''}
 <style>
   :root {
-    --dsw-alias-bg-module-platform: var(--color-background-primary, #070b14);
-    --dsw-alias-bg-layer-1: var(--color-background-secondary, rgba(13, 19, 34, 0.88));
-    --dsw-alias-bg-layer-2: var(--color-background-tertiary, rgba(19, 28, 49, 0.78));
-    --dsw-alias-bg-layer-3: rgba(30, 41, 69, 0.82);
+    --dsw-alias-bg-module-platform: var(--color-background-primary, #060a13);
+    --dsw-alias-bg-layer-1: var(--color-background-secondary, rgba(12, 18, 32, 0.92));
+    --dsw-alias-bg-layer-2: var(--color-background-tertiary, rgba(19, 29, 51, 0.84));
+    --dsw-alias-bg-layer-3: rgba(30, 44, 74, 0.88);
     --dsw-alias-label-primary: var(--color-text-primary, #f1f5f9);
     --dsw-alias-label-secondary: var(--color-text-secondary, #94a3b8);
     --dsw-alias-label-tertiary: #64748b;
     --dsw-alias-border-l1: var(--color-border-primary, rgba(148, 163, 184, 0.12));
-    --dsw-alias-border-l2: var(--color-border-primary, rgba(148, 163, 184, 0.18));
+    --dsw-alias-border-l2: var(--color-border-primary, rgba(148, 163, 184, 0.2));
     --dsw-alias-brand-primary: var(--color-ring-info, #38bdf8);
-    --dsw-alias-state-success-primary: var(--color-text-success, #10b981);
-    --dsw-alias-state-warn-primary: var(--color-text-warning, #f59e0b);
+    --dsw-alias-state-success-primary: var(--color-text-success, #34d399);
+    --dsw-alias-state-warn-primary: var(--color-text-warning, #fbbf24);
     --dsw-alias-state-error-primary: var(--color-text-danger, #f87171);
   }
-  @media (prefers-color-scheme: light) {
-    :root:not([data-theme="dark"]) {
-      --dsw-alias-bg-module-platform: var(--color-background-primary, #ffffff);
-      --dsw-alias-bg-layer-1: var(--color-background-secondary, #f8fafc);
-      --dsw-alias-bg-layer-2: var(--color-background-tertiary, #f1f5f9);
-      --dsw-alias-bg-layer-3: #e2e8f0;
-      --dsw-alias-label-primary: var(--color-text-primary, #0f172a);
-      --dsw-alias-label-secondary: var(--color-text-secondary, #475569);
-      --dsw-alias-label-tertiary: #64748b;
-      --dsw-alias-border-l1: var(--color-border-primary, #e2e8f0);
-      --dsw-alias-border-l2: var(--color-border-primary, #cbd5e1);
-      --dsw-alias-brand-primary: var(--color-ring-info, #0284c7);
-      --dsw-alias-state-success-primary: #059669;
-      --dsw-alias-state-warn-primary: #d97706;
-      --dsw-alias-state-error-primary: #dc2626;
-    }
+  :root[data-theme="light"] {
+    --dsw-alias-bg-module-platform: #f8fafc;
+    --dsw-alias-bg-layer-1: #ffffff;
+    --dsw-alias-bg-layer-2: #f1f5f9;
+    --dsw-alias-bg-layer-3: #e2e8f0;
+    --dsw-alias-label-primary: #0f172a;
+    --dsw-alias-label-secondary: #475569;
+    --dsw-alias-label-tertiary: #64748b;
+    --dsw-alias-border-l1: #e2e8f0;
+    --dsw-alias-border-l2: #cbd5e1;
+    --dsw-alias-brand-primary: #0284c7;
+    --dsw-alias-state-success-primary: #059669;
+    --dsw-alias-state-warn-primary: #d97706;
+    --dsw-alias-state-error-primary: #dc2626;
   }
   html, body {
     margin: 0;

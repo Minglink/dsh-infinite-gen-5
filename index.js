@@ -226,6 +226,7 @@ function installJobsRoute(ctx, mgr, cfg) {
 const WORKBENCH_ACTION_TOOLS = new Set([
   ...IG5_WRITE_TOOLS,
   'ig5_open', 'ig5_close', 'ig5_export_diff', 'ig5_decompile', 'ig5_crypto', 'ig5_protocol', 'ig5_package', 'ig5_profile',
+  'ig5_scan', 'ig5_funcs', 'ig5_cfg', 'ig5_fingerprint',
 ]);
 
 function installActionRoute(ctx, mgr, cfg) {
