@@ -24,7 +24,7 @@
 
 **⭐ 4,800+ Stars · 🍴 690+ Forks · 📦 44 工具 · 🛠 8 技能 · 🚀 6 个正式版 · 📅 数据截至 2026-12-05**
 
-<a href="#local-install">🚀 快速安装</a> · <a href="#-30-秒看懂-ig5">⚡ 30 秒看懂</a> · <a href="#-多-agent-宿主支持与专属优化一核四端">🤖 多 Agent 支持</a> · <a href="#-为什么选-ig5与其他方案对比">🏆 方案对比</a> · <a href="#-faq高频问题直答">❓ FAQ</a> · <a href="#documentation">📚 文档</a> · <a href="#community">💬 社区</a> · <a href="llms.txt">🤖 llms.txt</a>
+<a href="#local-install">🚀 快速安装</a> · <a href="#-30-秒看懂-ig5">⚡ 30 秒看懂</a> · <a href="#-实机界面与全自动逆向演示live-showcase">📸 实机截图</a> · <a href="#-多-agent-宿主支持与专属优化一核四端">🤖 多 Agent 支持</a> · <a href="#-为什么选-ig5与其他方案对比">🏆 方案对比</a> · <a href="#-faq高频问题直答">❓ FAQ</a> · <a href="#documentation">📚 文档</a> · <a href="#community">💬 社区</a> · <a href="llms.txt">🤖 llms.txt</a>
 
 <img src="assets/banner.png" alt="无限五代 IG5 v1.6.0 · 一核四端全自动 AI 逆向工程工作台" width="100%" />
 
@@ -85,6 +85,28 @@ IG5 采用 **「单一核心引擎 + 多宿主原生适配」** 架构，通过�
 # 一条命令同时挂载 Antigravity、Claude Code、OpenAI Codex 与 DeepSeek Harness（共享同一套引擎运行时）
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install_multihost.ps1 -Targets all
 ```
+
+---
+
+## 📸 实机界面与全自动逆向演示（Live Showcase）
+
+> 以下均为 **IG5 v1.6.0 Pro RE IDE** 运行真实 **Ghidra 12.1.4 + Unicorn x64** 引擎对 16 函数 PE64 样本（`ig5_vault_engine.exe`）执行全自动 5 阶段逆向流水线的实机截屏，呈现 **Antigravity Frost 冰晶雾凇毛玻璃主题**（右上角支持一键开关飘雪动效与亮/暗主题切换）：
+
+### 1. AI 全自动 5 阶段进度中心（100%）+ 实时执行轨迹 + 双栏 C 伪代码 & SVG 控制流图（CFG）
+
+*完整展示 `样本载入 → 静态分诊 → 反编译 & CFG → Unicorn 动调仿真 → 证据注释` 全自动闭环、毫秒级实时 AI 工具调用轨迹，以及 `ig5_fixture_branch`（`0x140001140`）的语法着色伪代码与交互式 SVG 基本块拓扑图：*
+
+<p align="center">
+  <img src="assets/showcase-mission-cfg.png" alt="IG5 v1.6.0 实机截屏：5 阶段 AI 全自动进度中心、实时轨迹流与双栏 C 伪代码 + SVG CFG 控制流图" width="100%" />
+</p>
+
+### 2. 双栏 C 伪代码 + 彩色 x64 指令级反汇编（Split C+ASM）与交叉引用联动
+
+*展示 `ig5_fixture_switch`（`0x140001200`）间接跳转表分派逻辑的 Ghidra 高级伪代码与 24 条彩色 x64 汇编指令同屏对照，支持点击操作数地址直跳、内联重命名/注释及深度档案（Dossier）一键提取：*
+
+<p align="center">
+  <img src="assets/showcase-dual-asm.png" alt="IG5 v1.6.0 实机截屏：双栏 C 伪代码与彩色 x64 指令级反汇编及交叉引用联动" width="100%" />
+</p>
 
 ---
 
