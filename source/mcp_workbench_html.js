@@ -72,7 +72,7 @@ ${mode === 'sidecar' ? '<script src="/preload.js"></script>' : ''}
     background: radial-gradient(ellipse 90% 60% at 50% -10%, rgba(186, 230, 253, 0.35), transparent 65%),
                 var(--dsw-alias-bg-module-platform);
   }
-  #ig5-snow-canvas {
+  #ig5-frost-bg {
     position: fixed;
     inset: 0;
     width: 100vw;
@@ -85,6 +85,14 @@ ${mode === 'sidecar' ? '<script src="/preload.js"></script>' : ''}
     z-index: 1;
     height: 100vh;
     overflow: auto;
+  }
+  #ig5-snow-canvas {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    pointer-events: none;
+    z-index: 50;
   }
   .ig5-toast {
     position: fixed;
@@ -103,91 +111,208 @@ ${mode === 'sidecar' ? '<script src="/preload.js"></script>' : ''}
 </style>
 </head>
 <body>
-<canvas id="ig5-snow-canvas" aria-hidden="true"></canvas>
+<canvas id="ig5-frost-bg" aria-hidden="true"></canvas>
 <div id="ig5-app-mount"></div>
+<canvas id="ig5-snow-canvas" aria-hidden="true"></canvas>
 <script>
-(function initIg5Snow() {
-  const canvas = document.getElementById('ig5-snow-canvas');
-  if (!canvas) return;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
+(function initIg5WinterFrostAndSnow() {
+  const bgCanvas = document.getElementById('ig5-frost-bg');
+  const snowCanvas = document.getElementById('ig5-snow-canvas');
+  if (!bgCanvas || !snowCanvas) return;
+  const bgCtx = bgCanvas.getContext('2d');
+  const ctx = snowCanvas.getContext('2d');
+  if (!bgCtx || !ctx) return;
+
   const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let enabled = !reduceMotion;
   let w = 0, h = 0, dpr = 1;
-  const COUNT = 64;
+  const COUNT = 78;
   const flakes = [];
 
-  function spawn(randomY) {
-    const isCrystal = Math.random() < 0.28;
-    return {
-      x: Math.random() * (w || 1280),
-      y: randomY ? Math.random() * (h || 800) : -14,
-      r: isCrystal ? (2.6 + Math.random() * 3.4) : (0.9 + Math.random() * 2.1),
-      vy: 0.22 + Math.random() * 0.55,
-      vx: -0.15 + Math.random() * 0.3,
-      swayAmp: 0.25 + Math.random() * 0.55,
-      swayFreq: 0.004 + Math.random() * 0.008,
-      phase: Math.random() * Math.PI * 2,
-      rot: Math.random() * Math.PI,
-      vrot: (Math.random() - 0.5) * 0.008,
-      alpha: isCrystal ? (0.18 + Math.random() * 0.28) : (0.14 + Math.random() * 0.36),
-      isCrystal,
+  // Deterministic PRNG for elegant, reproducible winter frost tree branches
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   }
 
-  function resize() {
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
-    w = window.innerWidth;
-    h = window.innerHeight;
-    canvas.width = Math.floor(w * dpr);
-    canvas.height = Math.floor(h * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  function drawFrostBranches() {
+    bgCtx.clearRect(0, 0, w, h);
+    if (!enabled) return;
+    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+    const branchRgb = isLight ? '100, 140, 180' : '196, 224, 248';
+    const blossomRgb = isLight ? '56, 130, 200' : '232, 246, 255';
+    const rand = mulberry32(20261206);
+
+    function growBranch(x, y, len, angle, width, depth) {
+      if (depth <= 0 || len < 6) return;
+      const midX = x + Math.cos(angle) * (len * 0.52) + (rand() - 0.5) * len * 0.14;
+      const midY = y + Math.sin(angle) * (len * 0.52) + (rand() - 0.5) * len * 0.14;
+      const x2 = x + Math.cos(angle) * len;
+      const y2 = y + Math.sin(angle) * len;
+
+      bgCtx.beginPath();
+      bgCtx.moveTo(x, y);
+      bgCtx.quadraticCurveTo(midX, midY, x2, y2);
+      const alpha = Math.min(0.32, 0.06 + depth * 0.045);
+      bgCtx.strokeStyle = 'rgba(' + branchRgb + ',' + alpha.toFixed(3) + ')';
+      bgCtx.lineWidth = width;
+      bgCtx.lineCap = 'round';
+      bgCtx.stroke();
+
+      // Delicate crystalline frost buds on fine twigs
+      if (depth <= 2 && rand() < 0.75) {
+        const budR = 1.1 + rand() * 1.6;
+        bgCtx.beginPath();
+        bgCtx.arc(x2, y2, budR, 0, Math.PI * 2);
+        bgCtx.fillStyle = 'rgba(' + blossomRgb + ',' + (0.24 + rand() * 0.24).toFixed(3) + ')';
+        bgCtx.fill();
+      }
+
+      const subCount = depth > 3 ? 2 : (rand() < 0.65 ? 2 : 1);
+      for (let i = 0; i < subCount; i++) {
+        const spread = (i === 0 ? -1 : 1) * (0.26 + rand() * 0.34);
+        const nextLen = len * (0.64 + rand() * 0.16);
+        const startT = i === 0 ? 0.96 : (0.52 + rand() * 0.34);
+        const sx = x + (x2 - x) * startT;
+        const sy = y + (y2 - y) * startT;
+        growBranch(sx, sy, nextLen, angle + spread, Math.max(0.55, width * 0.68), depth - 1);
+      }
+    }
+
+    const scale = Math.max(0.75, Math.min(1.25, w / 1280));
+    // Upper-left winter frost bough reaching gently inward
+    growBranch(-12, 36 * scale, 96 * scale, 0.34, 2.8, 5);
+    growBranch(-8, 128 * scale, 68 * scale, 0.16, 2.0, 4);
+    // Upper-right winter frost bough reaching gently inward
+    growBranch(w + 12, 28 * scale, 108 * scale, Math.PI - 0.32, 2.9, 5);
+    growBranch(w + 10, 140 * scale, 72 * scale, Math.PI - 0.18, 2.0, 4);
+    // Lower-right subtle frost twig
+    growBranch(w + 10, h - 70 * scale, 82 * scale, Math.PI + 0.42, 2.2, 4);
   }
 
-  function drawCrystal(x, y, r, rot, color) {
+  function spawn(randomY) {
+    const roll = Math.random();
+    const kind = roll < 0.36 ? 'dendrite' : (roll < 0.65 ? 'star' : 'bokeh');
+    return {
+      x: Math.random() * (w || 1280),
+      y: randomY ? Math.random() * (h || 800) : -20,
+      r: kind === 'dendrite' ? (6.5 + Math.random() * 7.5) : (kind === 'star' ? (3.2 + Math.random() * 3.5) : (1.0 + Math.random() * 2.2)),
+      vy: kind === 'dendrite' ? (0.28 + Math.random() * 0.42) : (0.22 + Math.random() * 0.58),
+      vx: -0.18 + Math.random() * 0.36,
+      swayAmp: 0.32 + Math.random() * 0.68,
+      swayFreq: 0.005 + Math.random() * 0.009,
+      phase: Math.random() * Math.PI * 2,
+      rot: Math.random() * Math.PI,
+      vrot: (Math.random() - 0.5) * 0.011,
+      alpha: kind === 'dendrite' ? (0.28 + Math.random() * 0.32) : (kind === 'star' ? (0.24 + Math.random() * 0.3) : (0.16 + Math.random() * 0.34)),
+      kind,
+    };
+  }
+
+  function drawDendriteSnowflake(x, y, r, rot, color) {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(rot);
     ctx.strokeStyle = color;
-    ctx.lineWidth = 0.85;
+    ctx.lineCap = 'round';
+    ctx.lineWidth = r > 10 ? 1.05 : 0.85;
+    for (let i = 0; i < 6; i++) {
+      ctx.rotate(Math.PI / 3);
+      // Primary arm
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, -r);
+      // Inner fern sub-branches
+      ctx.moveTo(0, -r * 0.42);
+      ctx.lineTo(r * 0.28, -r * 0.62);
+      ctx.moveTo(0, -r * 0.42);
+      ctx.lineTo(-r * 0.28, -r * 0.62);
+      // Outer fern sub-branches
+      ctx.moveTo(0, -r * 0.72);
+      ctx.lineTo(r * 0.22, -r * 0.88);
+      ctx.moveTo(0, -r * 0.72);
+      ctx.lineTo(-r * 0.22, -r * 0.88);
+      ctx.stroke();
+    }
+    // Soft luminous crystal core
+    ctx.beginPath();
+    ctx.arc(0, 0, Math.max(0.9, r * 0.12), 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawStarCrystal(x, y, r, rot, color) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 0.8;
     ctx.lineCap = 'round';
     for (let i = 0; i < 6; i++) {
       ctx.rotate(Math.PI / 3);
       ctx.beginPath();
       ctx.moveTo(0, 0);
       ctx.lineTo(0, -r);
-      ctx.moveTo(0, -r * 0.55);
-      ctx.lineTo(r * 0.28, -r * 0.78);
-      ctx.moveTo(0, -r * 0.55);
-      ctx.lineTo(-r * 0.28, -r * 0.78);
+      ctx.moveTo(0, -r * 0.58);
+      ctx.lineTo(r * 0.25, -r * 0.78);
+      ctx.moveTo(0, -r * 0.58);
+      ctx.lineTo(-r * 0.25, -r * 0.78);
       ctx.stroke();
     }
     ctx.restore();
+  }
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    w = window.innerWidth;
+    h = window.innerHeight;
+    for (const c of [bgCanvas, snowCanvas]) {
+      c.width = Math.floor(w * dpr);
+      c.height = Math.floor(h * dpr);
+    }
+    bgCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawFrostBranches();
   }
 
   resize();
   for (let i = 0; i < COUNT; i++) flakes.push(spawn(true));
   window.addEventListener('resize', resize);
 
+  // Redraw frost branches when theme toggles
+  let lastTheme = document.documentElement.getAttribute('data-theme');
   let t = 0;
   function frame() {
     ctx.clearRect(0, 0, w, h);
+    const curTheme = document.documentElement.getAttribute('data-theme');
+    if (curTheme !== lastTheme) {
+      lastTheme = curTheme;
+      drawFrostBranches();
+    }
     if (enabled) {
       t += 1;
-      const isLight = document.documentElement.getAttribute('data-theme') === 'light';
-      const rgb = isLight ? '148, 184, 218' : '226, 242, 255';
+      const isLight = curTheme === 'light';
+      const rgb = isLight ? '125, 168, 212' : '232, 246, 255';
       for (let i = 0; i < flakes.length; i++) {
         const f = flakes[i];
         f.y += f.vy;
         f.x += f.vx + Math.sin(t * f.swayFreq + f.phase) * f.swayAmp;
         f.rot += f.vrot;
-        if (f.y > h + 16 || f.x < -20 || f.x > w + 20) {
+        if (f.y > h + 22 || f.x < -26 || f.x > w + 26) {
           flakes[i] = spawn(false);
           continue;
         }
         const color = 'rgba(' + rgb + ',' + f.alpha.toFixed(3) + ')';
-        if (f.isCrystal) {
-          drawCrystal(f.x, f.y, f.r, f.rot, color);
+        if (f.kind === 'dendrite') {
+          drawDendriteSnowflake(f.x, f.y, f.r, f.rot, color);
+        } else if (f.kind === 'star') {
+          drawStarCrystal(f.x, f.y, f.r, f.rot, color);
         } else {
           ctx.beginPath();
           ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
@@ -203,6 +328,7 @@ ${mode === 'sidecar' ? '<script src="/preload.js"></script>' : ''}
   window.__ig5SnowEnabled = function () { return enabled; };
   window.__ig5ToggleSnow = function () {
     enabled = !enabled;
+    drawFrostBranches();
     if (!enabled) ctx.clearRect(0, 0, w, h);
     return enabled;
   };
