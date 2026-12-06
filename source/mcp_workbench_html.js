@@ -30,43 +30,59 @@ export function buildFullWorkbenchHtml({ mode = 'sidecar', clientJsPath = path.j
 ${mode === 'sidecar' ? '<script src="/preload.js"></script>' : ''}
 <style>
   :root {
-    --dsw-alias-bg-module-platform: var(--color-background-primary, #060a13);
-    --dsw-alias-bg-layer-1: var(--color-background-secondary, rgba(12, 18, 32, 0.92));
-    --dsw-alias-bg-layer-2: var(--color-background-tertiary, rgba(19, 29, 51, 0.84));
-    --dsw-alias-bg-layer-3: rgba(30, 44, 74, 0.88);
-    --dsw-alias-label-primary: var(--color-text-primary, #f1f5f9);
-    --dsw-alias-label-secondary: var(--color-text-secondary, #94a3b8);
-    --dsw-alias-label-tertiary: #64748b;
-    --dsw-alias-border-l1: var(--color-border-primary, rgba(148, 163, 184, 0.12));
-    --dsw-alias-border-l2: var(--color-border-primary, rgba(148, 163, 184, 0.2));
-    --dsw-alias-brand-primary: var(--color-ring-info, #38bdf8);
-    --dsw-alias-state-success-primary: var(--color-text-success, #34d399);
-    --dsw-alias-state-warn-primary: var(--color-text-warning, #fbbf24);
-    --dsw-alias-state-error-primary: var(--color-text-danger, #f87171);
+    --dsw-alias-bg-module-platform: var(--color-background-primary, #090b10);
+    --dsw-alias-bg-layer-1: var(--color-background-secondary, rgba(16, 20, 28, 0.66));
+    --dsw-alias-bg-layer-2: var(--color-background-tertiary, rgba(24, 30, 42, 0.54));
+    --dsw-alias-bg-layer-3: rgba(36, 44, 60, 0.58);
+    --dsw-alias-label-primary: var(--color-text-primary, #f4f6fa);
+    --dsw-alias-label-secondary: var(--color-text-secondary, #9aa4b6);
+    --dsw-alias-label-tertiary: #647084;
+    --dsw-alias-border-l1: var(--color-border-primary, rgba(255, 255, 255, 0.065));
+    --dsw-alias-border-l2: var(--color-border-primary, rgba(255, 255, 255, 0.11));
+    --dsw-alias-brand-primary: var(--color-ring-info, #bae6fd);
+    --dsw-alias-state-success-primary: var(--color-text-success, #6ee7b7);
+    --dsw-alias-state-warn-primary: var(--color-text-warning, #fde68a);
+    --dsw-alias-state-error-primary: var(--color-text-danger, #fda4af);
   }
   :root[data-theme="light"] {
-    --dsw-alias-bg-module-platform: #f8fafc;
-    --dsw-alias-bg-layer-1: #ffffff;
-    --dsw-alias-bg-layer-2: #f1f5f9;
-    --dsw-alias-bg-layer-3: #e2e8f0;
+    --dsw-alias-bg-module-platform: #f4f7fb;
+    --dsw-alias-bg-layer-1: rgba(255, 255, 255, 0.78);
+    --dsw-alias-bg-layer-2: rgba(241, 245, 250, 0.72);
+    --dsw-alias-bg-layer-3: rgba(226, 232, 240, 0.75);
     --dsw-alias-label-primary: #0f172a;
     --dsw-alias-label-secondary: #475569;
     --dsw-alias-label-tertiary: #64748b;
-    --dsw-alias-border-l1: #e2e8f0;
-    --dsw-alias-border-l2: #cbd5e1;
+    --dsw-alias-border-l1: rgba(15, 23, 42, 0.07);
+    --dsw-alias-border-l2: rgba(15, 23, 42, 0.12);
     --dsw-alias-brand-primary: #0284c7;
     --dsw-alias-state-success-primary: #059669;
     --dsw-alias-state-warn-primary: #d97706;
-    --dsw-alias-state-error-primary: #dc2626;
+    --dsw-alias-state-error-primary: #e11d48;
   }
   html, body {
     margin: 0;
     padding: 0;
     height: 100%;
-    background: var(--dsw-alias-bg-module-platform);
+    background: radial-gradient(ellipse 90% 60% at 50% -10%, rgba(186, 230, 253, 0.075), transparent 65%),
+                radial-gradient(ellipse 60% 45% at 85% 100%, rgba(148, 163, 184, 0.055), transparent 60%),
+                var(--dsw-alias-bg-module-platform);
     color: var(--dsw-alias-label-primary);
   }
+  :root[data-theme="light"] body {
+    background: radial-gradient(ellipse 90% 60% at 50% -10%, rgba(186, 230, 253, 0.35), transparent 65%),
+                var(--dsw-alias-bg-module-platform);
+  }
+  #ig5-snow-canvas {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    pointer-events: none;
+    z-index: 0;
+  }
   #ig5-app-mount {
+    position: relative;
+    z-index: 1;
     height: 100vh;
     overflow: auto;
   }
@@ -87,7 +103,111 @@ ${mode === 'sidecar' ? '<script src="/preload.js"></script>' : ''}
 </style>
 </head>
 <body>
+<canvas id="ig5-snow-canvas" aria-hidden="true"></canvas>
 <div id="ig5-app-mount"></div>
+<script>
+(function initIg5Snow() {
+  const canvas = document.getElementById('ig5-snow-canvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let enabled = !reduceMotion;
+  let w = 0, h = 0, dpr = 1;
+  const COUNT = 64;
+  const flakes = [];
+
+  function spawn(randomY) {
+    const isCrystal = Math.random() < 0.28;
+    return {
+      x: Math.random() * (w || 1280),
+      y: randomY ? Math.random() * (h || 800) : -14,
+      r: isCrystal ? (2.6 + Math.random() * 3.4) : (0.9 + Math.random() * 2.1),
+      vy: 0.22 + Math.random() * 0.55,
+      vx: -0.15 + Math.random() * 0.3,
+      swayAmp: 0.25 + Math.random() * 0.55,
+      swayFreq: 0.004 + Math.random() * 0.008,
+      phase: Math.random() * Math.PI * 2,
+      rot: Math.random() * Math.PI,
+      vrot: (Math.random() - 0.5) * 0.008,
+      alpha: isCrystal ? (0.18 + Math.random() * 0.28) : (0.14 + Math.random() * 0.36),
+      isCrystal,
+    };
+  }
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    w = window.innerWidth;
+    h = window.innerHeight;
+    canvas.width = Math.floor(w * dpr);
+    canvas.height = Math.floor(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function drawCrystal(x, y, r, rot, color) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 0.85;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 6; i++) {
+      ctx.rotate(Math.PI / 3);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, -r);
+      ctx.moveTo(0, -r * 0.55);
+      ctx.lineTo(r * 0.28, -r * 0.78);
+      ctx.moveTo(0, -r * 0.55);
+      ctx.lineTo(-r * 0.28, -r * 0.78);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  resize();
+  for (let i = 0; i < COUNT; i++) flakes.push(spawn(true));
+  window.addEventListener('resize', resize);
+
+  let t = 0;
+  function frame() {
+    ctx.clearRect(0, 0, w, h);
+    if (enabled) {
+      t += 1;
+      const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+      const rgb = isLight ? '148, 184, 218' : '226, 242, 255';
+      for (let i = 0; i < flakes.length; i++) {
+        const f = flakes[i];
+        f.y += f.vy;
+        f.x += f.vx + Math.sin(t * f.swayFreq + f.phase) * f.swayAmp;
+        f.rot += f.vrot;
+        if (f.y > h + 16 || f.x < -20 || f.x > w + 20) {
+          flakes[i] = spawn(false);
+          continue;
+        }
+        const color = 'rgba(' + rgb + ',' + f.alpha.toFixed(3) + ')';
+        if (f.isCrystal) {
+          drawCrystal(f.x, f.y, f.r, f.rot, color);
+        } else {
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+          ctx.fillStyle = color;
+          ctx.fill();
+        }
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  window.__ig5SnowEnabled = function () { return enabled; };
+  window.__ig5ToggleSnow = function () {
+    enabled = !enabled;
+    if (!enabled) ctx.clearRect(0, 0, w, h);
+    return enabled;
+  };
+})();
+</script>
 <script>
 (function () {
   const IS_MCP_APP = ${isMcpApp ? 'true' : 'false'};

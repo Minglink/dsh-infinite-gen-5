@@ -85,20 +85,21 @@
 .ig5-mobile-only { display: none; }
 .ig5-environment { overflow-wrap: anywhere; }
 
-/* 原生卡片容器 (v1.6 Pro RE IDE 玻璃拟态层次) */
+/* 原生卡片容器 (Antigravity Frost 极简通透毛玻璃) */
 .ig5-card {
-  background: var(--dsw-alias-bg-layer-1, rgba(13, 19, 34, 0.84));
-  border: 1px solid var(--dsw-alias-border-l2, rgba(148, 163, 184, 0.16));
-  border-radius: 10px;
+  background: var(--dsw-alias-bg-layer-1, rgba(16, 20, 28, 0.66));
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.1));
+  border-radius: 14px;
   margin-bottom: 12px;
   padding: 14px 16px;
   box-sizing: border-box;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 4px 18px rgba(0, 0, 0, 0.18);
-  transition: border-color var(--ds-transition-duration, .2s) var(--ds-ease-in-out, ease-in-out), box-shadow var(--ds-transition-duration, .2s) var(--ds-ease-in-out, ease-in-out);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 8px 28px rgba(0, 0, 0, 0.24);
+  transition: border-color .22s ease, box-shadow .22s ease;
 }
 .ig5-card:hover {
-  border-color: color-mix(in srgb, var(--dsw-alias-brand-primary, #38bdf8) 34%, var(--dsw-alias-border-l2, rgba(148, 163, 184, 0.18)));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 6px 22px rgba(0, 0, 0, 0.24);
+  border-color: color-mix(in srgb, var(--dsw-alias-brand-primary, #bae6fd) 24%, var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.12)));
 }
 .ig5-root::-webkit-scrollbar, .ig5-table-wrap::-webkit-scrollbar, .ig5-code-box::-webkit-scrollbar {
   width: 7px;
@@ -155,55 +156,53 @@
   outline: none;
 }
 
-/* 统计磁贴栅格 (v1.6 Pro IDE 遥测磁贴) */
+/* 统计磁贴栅格 (Antigravity Frost 静谧磨砂磁贴) */
 .ig5-stats-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(144px, 1fr));
-  gap: 9px;
+  gap: 8px;
 }
 .ig5-stat {
-  background: var(--dsw-alias-bg-layer-2, rgba(19, 28, 49, 0.72));
-  border: 1px solid var(--dsw-alias-border-l2, rgba(148, 163, 184, 0.15));
-  border-top: 2px solid color-mix(in srgb, var(--dsw-alias-brand-primary, #38bdf8) 42%, transparent);
-  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-2, rgba(24, 30, 42, 0.52));
+  border: 1px solid var(--dsw-alias-border-l1, rgba(255, 255, 255, 0.07));
+  border-radius: 10px;
   flex-direction: column;
   gap: 4px;
   min-width: 0;
-  padding: 9px 11px;
+  padding: 10px 12px;
   display: flex;
   box-sizing: border-box;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
-  transition: border-color var(--ds-transition-duration, .18s) ease, transform var(--ds-transition-duration, .18s) ease;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+  transition: border-color .2s ease, background-color .2s ease;
 }
 .ig5-stat:hover {
-  border-color: color-mix(in srgb, var(--dsw-alias-brand-primary, #38bdf8) 48%, var(--dsw-alias-border-l2, rgba(148, 163, 184, 0.2)));
-  transform: translateY(-1px);
+  border-color: rgba(255, 255, 255, 0.16);
+  background: color-mix(in srgb, rgba(255, 255, 255, 0.04) 100%, var(--dsw-alias-bg-layer-2, rgba(24, 30, 42, 0.52)));
 }
 .ig5-stat-label {
-  color: var(--dsw-alias-label-secondary, #94a3b8);
+  color: var(--dsw-alias-label-secondary, #9aa4b6);
   white-space: nowrap;
   text-overflow: ellipsis;
   font-size: 10.5px;
-  font-weight: 600;
+  font-weight: 500;
   letter-spacing: 0.03em;
-  text-transform: uppercase;
   overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
 .ig5-stat-value {
-  color: var(--dsw-alias-label-primary, #f1f5f9);
+  color: var(--dsw-alias-label-primary, #f4f6fa);
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 16px;
-  font-weight: 700;
+  font-size: 15.5px;
+  font-weight: 600;
   overflow: hidden;
   font-variant-numeric: tabular-nums;
-  line-height: 1.28;
+  line-height: 1.3;
 }
 .ig5-stat-sub {
-  color: var(--dsw-alias-label-tertiary, #64748b);
+  color: var(--dsw-alias-label-tertiary, #647084);
   white-space: nowrap;
   text-overflow: ellipsis;
   font-size: 11px;
@@ -211,11 +210,11 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 分段胶囊选择器 (v1.6 Pro IDE 导航栏) */
+/* 分段胶囊选择器 (极简银霜导航) */
 .ig5-kinds {
-  background: var(--dsw-alias-bg-layer-2, rgba(15, 23, 42, 0.72));
-  border: 1px solid var(--dsw-alias-border-l2, rgba(148, 163, 184, 0.16));
-  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-2, rgba(24, 30, 42, 0.54));
+  border: 1px solid var(--dsw-alias-border-l1, rgba(255, 255, 255, 0.08));
+  border-radius: 10px;
   gap: 3px;
   padding: 3px;
   display: inline-flex;
@@ -223,12 +222,12 @@
   flex-wrap: wrap;
 }
 .ig5-gran-btn {
-  color: var(--dsw-alias-label-secondary, #94a3b8);
+  color: var(--dsw-alias-label-secondary, #9aa4b6);
   cursor: pointer;
-  transition: color .16s ease, background-color .16s ease, box-shadow .16s ease;
-  background: 0 0;
-  border: 0;
-  border-radius: 6px;
+  transition: color .18s ease, background-color .18s ease, border-color .18s ease;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 7px;
   padding: 5px 11px;
   font-family: inherit;
   font-size: 12px;
@@ -239,14 +238,15 @@
   gap: 5px;
 }
 .ig5-gran-btn:hover {
-  color: var(--dsw-alias-label-primary, #f1f5f9);
-  background: color-mix(in srgb, var(--dsw-alias-brand-primary, #38bdf8) 10%, transparent);
+  color: var(--dsw-alias-label-primary, #f4f6fa);
+  background: rgba(255, 255, 255, 0.05);
 }
 .ig5-gran-on, .ig5-gran-on:hover {
-  background: linear-gradient(135deg, color-mix(in srgb, var(--dsw-alias-brand-primary, #38bdf8) 92%, #0284c7), #2563eb);
-  color: var(--dsw-alias-label-primary-foreground, #ffffff);
+  background: rgba(226, 242, 255, 0.13);
+  border-color: rgba(226, 242, 255, 0.24);
+  color: var(--dsw-alias-label-primary, #f8fafc);
   font-weight: 600;
-  box-shadow: 0 2px 10px color-mix(in srgb, var(--dsw-alias-brand-primary, #38bdf8) 32%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 .ig5-kind-n {
   font-variant-numeric: tabular-nums;
@@ -313,14 +313,14 @@
   cursor: not-allowed;
 }
 .ig5-btn-primary {
-  background: linear-gradient(135deg, color-mix(in srgb, var(--dsw-alias-brand-primary, #38bdf8) 92%, #0284c7), #2563eb);
-  color: var(--dsw-alias-label-primary-foreground, #ffffff);
-  border-color: transparent;
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--dsw-alias-brand-primary, #38bdf8) 26%, transparent);
+  background: rgba(226, 242, 255, 0.14);
+  color: var(--dsw-alias-label-primary, #f8fafc);
+  border-color: rgba(226, 242, 255, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15);
 }
 .ig5-btn-primary:hover {
-  filter: brightness(1.08);
-  box-shadow: 0 4px 12px color-mix(in srgb, var(--dsw-alias-brand-primary, #38bdf8) 38%, transparent);
+  background: rgba(226, 242, 255, 0.22);
+  border-color: rgba(226, 242, 255, 0.42);
 }
 
 /* 状态药丸与徽章 (.lc-detail-tag 对齐) */
@@ -466,9 +466,12 @@
   gap: 8px;
   padding: 10px 14px;
   margin-bottom: 12px;
-  border-radius: 10px;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--dsw-alias-brand-primary, #38bdf8) 10%, var(--dsw-alias-bg-layer-1, rgba(255,255,255,0.03))), var(--dsw-alias-bg-layer-1, rgba(255,255,255,0.03)));
-  border: 1px solid color-mix(in srgb, var(--dsw-alias-brand-primary, #38bdf8) 32%, var(--dsw-alias-border-l2, rgba(255,255,255,0.12)));
+  border-radius: 14px;
+  background: var(--dsw-alias-bg-layer-1, rgba(16, 20, 28, 0.66));
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.1));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 .ig5-toast-banner {
   padding: 6px 12px;
@@ -532,19 +535,18 @@
 @keyframes ig5Shimmer { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
 .ig5-pulse { animation: ig5Pulse 1.2s ease-in-out infinite; }
 
-/* AI 全自动任务进度与实时轨迹面板 (v1.6.0 Pro Mission Control) */
+/* AI 全自动任务进度与实时轨迹面板 (Antigravity Frost 冰晶毛玻璃) */
 .ig5-mission {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(135deg,
-    color-mix(in srgb, var(--dsw-alias-brand-primary, #38bdf8) 9%, var(--dsw-alias-bg-layer-1, rgba(12, 18, 32, 0.92))),
-    color-mix(in srgb, #6366f1 7%, var(--dsw-alias-bg-layer-1, rgba(12, 18, 32, 0.92))) 55%,
-    var(--dsw-alias-bg-layer-1, rgba(12, 18, 32, 0.92)));
-  border: 1px solid color-mix(in srgb, var(--dsw-alias-brand-primary, #38bdf8) 32%, var(--dsw-alias-border-l2, rgba(148, 163, 184, 0.2)));
-  border-radius: 12px;
-  padding: 13px 16px;
+  background: var(--dsw-alias-bg-layer-1, rgba(16, 20, 28, 0.66));
+  backdrop-filter: blur(20px) saturate(145%);
+  -webkit-backdrop-filter: blur(20px) saturate(145%);
+  border: 1px solid var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.11));
+  border-radius: 14px;
+  padding: 14px 16px;
   margin-bottom: 12px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 8px 26px rgba(0, 0, 0, 0.26);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 32px rgba(0, 0, 0, 0.28);
 }
 .ig5-mission-head {
   display: flex;
@@ -559,26 +561,26 @@
   align-items: center;
   gap: 8px;
   font-size: 13px;
-  font-weight: 600;
-  color: var(--dsw-alias-label-primary, #f1f5f9);
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary, #f4f6fa);
 }
 .ig5-mission-bar {
   width: 100%;
-  height: 4px;
+  height: 2px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--dsw-alias-label-secondary, #94a3b8) 18%, transparent);
+  background: rgba(255, 255, 255, 0.07);
   overflow: hidden;
-  margin-bottom: 11px;
+  margin-bottom: 12px;
 }
 .ig5-mission-bar-fill {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #06b6d4, #3b82f6, #8b5cf6, #06b6d4);
+  background: linear-gradient(90deg, rgba(186, 230, 253, 0.45), rgba(240, 249, 255, 0.95), rgba(186, 230, 253, 0.45));
   background-size: 200% 100%;
-  transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: width 0.4s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .ig5-mission-bar-fill.active {
-  animation: ig5Shimmer 2.2s linear infinite;
+  animation: ig5Shimmer 2.4s linear infinite;
 }
 .ig5-stepper {
   display: grid;
@@ -592,21 +594,21 @@
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--dsw-alias-bg-layer-2, rgba(19, 29, 51, 0.84)) 82%, transparent);
-  border: 1px solid var(--dsw-alias-border-l1, rgba(148, 163, 184, 0.14));
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-layer-2, rgba(24, 30, 42, 0.48));
+  border: 1px solid var(--dsw-alias-border-l1, rgba(255, 255, 255, 0.065));
   min-width: 0;
-  transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease;
+  transition: border-color .2s ease, background-color .2s ease;
 }
 .ig5-step.done {
-  border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary, #34d399) 42%, transparent);
-  background: color-mix(in srgb, var(--dsw-alias-state-success-primary, #34d399) 8%, var(--dsw-alias-bg-layer-2, rgba(19, 29, 51, 0.84)));
+  border-color: rgba(110, 231, 183, 0.24);
+  background: rgba(110, 231, 183, 0.045);
 }
 .ig5-step.active {
-  border-color: color-mix(in srgb, var(--dsw-alias-brand-primary, #38bdf8) 72%, transparent);
-  background: color-mix(in srgb, var(--dsw-alias-brand-primary, #38bdf8) 13%, var(--dsw-alias-bg-layer-2, rgba(19, 29, 51, 0.84)));
-  box-shadow: 0 0 14px color-mix(in srgb, var(--dsw-alias-brand-primary, #38bdf8) 24%, transparent);
+  border-color: rgba(226, 242, 255, 0.34);
+  background: rgba(226, 242, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
 .ig5-step-num {
   flex: none;
@@ -617,30 +619,30 @@
   align-items: center;
   justify-content: center;
   font-size: 11px;
-  font-weight: 700;
-  background: var(--dsw-alias-bg-layer-3, rgba(30, 44, 74, 0.88));
-  color: var(--dsw-alias-label-secondary, #94a3b8);
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--dsw-alias-label-secondary, #9aa4b6);
 }
 .ig5-step.done .ig5-step-num {
-  background: color-mix(in srgb, var(--dsw-alias-state-success-primary, #34d399) 22%, transparent);
-  color: var(--dsw-alias-state-success-primary, #34d399);
+  background: rgba(110, 231, 183, 0.14);
+  color: var(--dsw-alias-state-success-primary, #6ee7b7);
 }
 .ig5-step.active .ig5-step-num {
-  background: color-mix(in srgb, var(--dsw-alias-brand-primary, #38bdf8) 26%, transparent);
-  color: var(--dsw-alias-brand-primary, #38bdf8);
+  background: rgba(226, 242, 255, 0.16);
+  color: #f0f9ff;
 }
 .ig5-step-body { min-width: 0; flex: 1; }
 .ig5-step-name {
   font-size: 11.5px;
-  font-weight: 600;
-  color: var(--dsw-alias-label-primary, #f1f5f9);
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary, #f4f6fa);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .ig5-step-sub {
   font-size: 10.5px;
-  color: var(--dsw-alias-label-secondary, #94a3b8);
+  color: var(--dsw-alias-label-secondary, #9aa4b6);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -648,15 +650,15 @@
 }
 .ig5-trace-feed {
   margin-top: 10px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--dsw-alias-bg-module-platform, #060a13) 84%, transparent);
-  border: 1px solid var(--dsw-alias-border-l1, rgba(148, 163, 184, 0.14));
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: rgba(8, 10, 15, 0.56);
+  border: 1px solid var(--dsw-alias-border-l1, rgba(255, 255, 255, 0.065));
   max-height: 122px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
 }
 .ig5-trace-row {
   display: flex;
@@ -664,19 +666,19 @@
   gap: 8px;
   font-size: 11px;
   line-height: 1.45;
-  color: var(--dsw-alias-label-secondary, #94a3b8);
+  color: var(--dsw-alias-label-secondary, #9aa4b6);
 }
-.ig5-trace-row strong { color: var(--dsw-alias-label-primary, #f1f5f9); font-weight: 600; }
+.ig5-trace-row strong { color: var(--dsw-alias-label-primary, #f4f6fa); font-weight: 500; }
 .ig5-btn-cyber {
-  background: linear-gradient(135deg, #06b6d4, #2563eb 55%, #7c3aed);
-  color: #ffffff;
-  border: 1px solid rgba(56, 189, 248, 0.45);
-  box-shadow: 0 2px 12px rgba(37, 99, 235, 0.35);
+  background: rgba(240, 249, 255, 0.92);
+  color: #0b1120;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow: 0 2px 14px rgba(186, 230, 253, 0.18);
   font-weight: 600;
 }
 .ig5-btn-cyber:hover {
-  filter: brightness(1.1);
-  box-shadow: 0 4px 16px rgba(56, 189, 248, 0.45);
+  background: #ffffff;
+  box-shadow: 0 4px 18px rgba(186, 230, 253, 0.28);
 }
 
 /* 底部输入框徽章 */
@@ -1671,12 +1673,21 @@
           var themePair = react.useState(function () {
             try { return document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark"; } catch (e) { return "dark"; }
           }), theme = themePair[0], setTheme = themePair[1];
+          var snowPair = react.useState(function () {
+            try { return typeof window.__ig5SnowEnabled === "function" ? window.__ig5SnowEnabled() : true; } catch (e) { return true; }
+          }), snowOn = snowPair[0], setSnowOn = snowPair[1];
           var autoPair = react.useState({ running: false, activeStage: null, completed: {}, note: "", trace: [] }), autoState = autoPair[0], setAutoState = autoPair[1];
 
           function toggleTheme() {
             var next = theme === "dark" ? "light" : "dark";
             setTheme(next);
             try { document.documentElement.setAttribute("data-theme", next); } catch (e) {}
+          }
+          function toggleSnow() {
+            try {
+              if (typeof window.__ig5ToggleSnow === "function") setSnowOn(window.__ig5ToggleSnow());
+              else setSnowOn(function (v) { return !v; });
+            } catch (e) { setSnowOn(function (v) { return !v; }); }
           }
 
           function pushLocalTrace(entry) {
@@ -1799,9 +1810,14 @@
                 }, autoState.running ? "⚡ 流水线运行中…" : "🚀 一键全自动逆向") : null,
                 el("button", {
                   className: "ig5-btn",
-                  title: "切换暗色/亮色 Pro IDE 主题",
+                  title: "开启/关闭背景飘雪与冰晶动效",
+                  onClick: toggleSnow
+                }, snowOn ? "❄ 飘雪" : "❄ 已关"),
+                el("button", {
+                  className: "ig5-btn",
+                  title: "切换暗色/亮色极简主题",
                   onClick: toggleTheme
-                }, theme === "dark" ? "☀️ 亮色" : "🌙 暗色"),
+                }, theme === "dark" ? "☀ 亮色" : "☾ 暗色"),
                 el("button", {
                   className: "ig5-btn",
                   onClick: function () { setShowTrace(function (v) { return !v; }); }
