@@ -126,10 +126,19 @@ ${mode === 'sidecar' ? '<script src="/preload.js"></script>' : ''}
   const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let enabled = !reduceMotion;
   let w = 0, h = 0, dpr = 1;
-  const COUNT = 78;
+  const COUNT = 110;
   const flakes = [];
+  const sparkles = [];
+  let mouseX = -9999, mouseY = -9999, mouseVx = 0;
 
-  // Deterministic PRNG for elegant, reproducible winter frost tree branches
+  window.addEventListener('pointermove', (e) => {
+    if (mouseX > -9000) mouseVx = Math.max(-6, Math.min(6, (e.clientX - mouseX) * 0.14));
+    mouseX = e.clientX;
+    mouseY = e.clientY;
+  }, { passive: true });
+  window.addEventListener('pointerleave', () => { mouseX = -9999; mouseY = -9999; mouseVx = 0; }, { passive: true });
+
+  // Deterministic PRNG for organic winter frost tree branches (雾凇寒枝)
   function mulberry32(seed) {
     let a = seed >>> 0;
     return function () {
@@ -142,126 +151,174 @@ ${mode === 'sidecar' ? '<script src="/preload.js"></script>' : ''}
 
   function drawFrostBranches() {
     bgCtx.clearRect(0, 0, w, h);
+    sparkles.length = 0;
     if (!enabled) return;
     const isLight = document.documentElement.getAttribute('data-theme') === 'light';
-    const branchRgb = isLight ? '100, 140, 180' : '196, 224, 248';
-    const blossomRgb = isLight ? '56, 130, 200' : '232, 246, 255';
+    const branchRgb = isLight ? '90, 134, 178' : '206, 232, 255';
+    const haloRgb = isLight ? '148, 197, 240' : '186, 230, 253';
+    const blossomRgb = isLight ? '56, 130, 200' : '240, 249, 255';
     const rand = mulberry32(20261206);
 
     function growBranch(x, y, len, angle, width, depth) {
-      if (depth <= 0 || len < 6) return;
-      const midX = x + Math.cos(angle) * (len * 0.52) + (rand() - 0.5) * len * 0.14;
-      const midY = y + Math.sin(angle) * (len * 0.52) + (rand() - 0.5) * len * 0.14;
+      if (depth <= 0 || len < 7) return;
+      const midX = x + Math.cos(angle) * (len * 0.52) + (rand() - 0.5) * len * 0.16;
+      const midY = y + Math.sin(angle) * (len * 0.52) + (rand() - 0.5) * len * 0.16;
       const x2 = x + Math.cos(angle) * len;
       const y2 = y + Math.sin(angle) * len;
 
+      // Soft frost halo pass
       bgCtx.beginPath();
       bgCtx.moveTo(x, y);
       bgCtx.quadraticCurveTo(midX, midY, x2, y2);
-      const alpha = Math.min(0.32, 0.06 + depth * 0.045);
-      bgCtx.strokeStyle = 'rgba(' + branchRgb + ',' + alpha.toFixed(3) + ')';
+      const haloAlpha = Math.min(0.16, 0.03 + depth * 0.025);
+      bgCtx.strokeStyle = 'rgba(' + haloRgb + ',' + haloAlpha.toFixed(3) + ')';
+      bgCtx.lineWidth = width + 3.2;
+      bgCtx.lineCap = 'round';
+      bgCtx.stroke();
+
+      // Crisp crystalline twig core pass
+      bgCtx.beginPath();
+      bgCtx.moveTo(x, y);
+      bgCtx.quadraticCurveTo(midX, midY, x2, y2);
+      const coreAlpha = Math.min(0.46, 0.10 + depth * 0.068);
+      bgCtx.strokeStyle = 'rgba(' + branchRgb + ',' + coreAlpha.toFixed(3) + ')';
       bgCtx.lineWidth = width;
       bgCtx.lineCap = 'round';
       bgCtx.stroke();
 
-      // Delicate crystalline frost buds on fine twigs
-      if (depth <= 2 && rand() < 0.75) {
-        const budR = 1.1 + rand() * 1.6;
+      // Glowing frost buds & twinkle points on fine twig tips
+      if (depth <= 2 && rand() < 0.8) {
+        const budR = 1.4 + rand() * 2.2;
+        const g = bgCtx.createRadialGradient(x2, y2, 0, x2, y2, budR * 2.8);
+        g.addColorStop(0, 'rgba(' + blossomRgb + ',0.65)');
+        g.addColorStop(0.45, 'rgba(' + haloRgb + ',0.25)');
+        g.addColorStop(1, 'rgba(' + haloRgb + ',0)');
         bgCtx.beginPath();
-        bgCtx.arc(x2, y2, budR, 0, Math.PI * 2);
-        bgCtx.fillStyle = 'rgba(' + blossomRgb + ',' + (0.24 + rand() * 0.24).toFixed(3) + ')';
+        bgCtx.arc(x2, y2, budR * 2.8, 0, Math.PI * 2);
+        bgCtx.fillStyle = g;
         bgCtx.fill();
+        if (sparkles.length < 32) {
+          sparkles.push({ x: x2, y: y2, r: 1.5 + rand() * 2.0, phase: rand() * Math.PI * 2, speed: 0.025 + rand() * 0.035 });
+        }
       }
 
-      const subCount = depth > 3 ? 2 : (rand() < 0.65 ? 2 : 1);
+      const subCount = depth > 3 ? 2 : (rand() < 0.72 ? 2 : 1);
       for (let i = 0; i < subCount; i++) {
-        const spread = (i === 0 ? -1 : 1) * (0.26 + rand() * 0.34);
-        const nextLen = len * (0.64 + rand() * 0.16);
-        const startT = i === 0 ? 0.96 : (0.52 + rand() * 0.34);
+        const spread = (i === 0 ? -1 : 1) * (0.24 + rand() * 0.34);
+        const nextLen = len * (0.66 + rand() * 0.15);
+        const startT = i === 0 ? 0.96 : (0.48 + rand() * 0.36);
         const sx = x + (x2 - x) * startT;
         const sy = y + (y2 - y) * startT;
-        growBranch(sx, sy, nextLen, angle + spread, Math.max(0.55, width * 0.68), depth - 1);
+        growBranch(sx, sy, nextLen, angle + spread, Math.max(0.6, width * 0.68), depth - 1);
       }
     }
 
-    const scale = Math.max(0.75, Math.min(1.25, w / 1280));
-    // Upper-left winter frost bough reaching gently inward
-    growBranch(-12, 36 * scale, 96 * scale, 0.34, 2.8, 5);
-    growBranch(-8, 128 * scale, 68 * scale, 0.16, 2.0, 4);
-    // Upper-right winter frost bough reaching gently inward
-    growBranch(w + 12, 28 * scale, 108 * scale, Math.PI - 0.32, 2.9, 5);
-    growBranch(w + 10, 140 * scale, 72 * scale, Math.PI - 0.18, 2.0, 4);
-    // Lower-right subtle frost twig
-    growBranch(w + 10, h - 70 * scale, 82 * scale, Math.PI + 0.42, 2.2, 4);
+    const scale = Math.max(0.75, Math.min(1.3, w / 1280));
+    // Upper-left winter frost bough
+    growBranch(-14, 34 * scale, 118 * scale, 0.34, 3.2, 5);
+    growBranch(-10, 142 * scale, 84 * scale, 0.15, 2.2, 4);
+    // Upper-right winter frost bough
+    growBranch(w + 14, 24 * scale, 128 * scale, Math.PI - 0.31, 3.3, 5);
+    growBranch(w + 10, 152 * scale, 88 * scale, Math.PI - 0.17, 2.2, 4);
+    // Lower-left & lower-right delicate frost twigs
+    growBranch(-10, h - 85 * scale, 78 * scale, -0.36, 2.1, 4);
+    growBranch(w + 10, h - 68 * scale, 92 * scale, Math.PI + 0.40, 2.3, 4);
   }
 
+  // 3-layer depth parallax: far mist bokeh, mid rotating dendrites, near luminous bokeh crystals
   function spawn(randomY) {
     const roll = Math.random();
-    const kind = roll < 0.36 ? 'dendrite' : (roll < 0.65 ? 'star' : 'bokeh');
+    const kind = roll < 0.34 ? 'dendrite' : (roll < 0.56 ? 'star' : (roll < 0.82 ? 'bokeh' : 'nearBokeh'));
+    const depth = kind === 'nearBokeh' ? 1.35 : (kind === 'dendrite' ? 1.0 : (kind === 'star' ? 0.85 : 0.55));
     return {
       x: Math.random() * (w || 1280),
-      y: randomY ? Math.random() * (h || 800) : -20,
-      r: kind === 'dendrite' ? (6.5 + Math.random() * 7.5) : (kind === 'star' ? (3.2 + Math.random() * 3.5) : (1.0 + Math.random() * 2.2)),
-      vy: kind === 'dendrite' ? (0.28 + Math.random() * 0.42) : (0.22 + Math.random() * 0.58),
-      vx: -0.18 + Math.random() * 0.36,
-      swayAmp: 0.32 + Math.random() * 0.68,
+      y: randomY ? Math.random() * (h || 800) : -28,
+      r: kind === 'nearBokeh' ? (4.5 + Math.random() * 6.5)
+        : kind === 'dendrite' ? (6.5 + Math.random() * 8.0)
+        : kind === 'star' ? (3.2 + Math.random() * 3.8)
+        : (1.2 + Math.random() * 2.4),
+      vy: (0.24 + Math.random() * 0.52) * depth,
+      vx: (-0.16 + Math.random() * 0.32) * depth,
+      depth,
+      swayAmp: (0.30 + Math.random() * 0.65) * depth,
       swayFreq: 0.005 + Math.random() * 0.009,
       phase: Math.random() * Math.PI * 2,
+      twinklePhase: Math.random() * Math.PI * 2,
+      twinkleSpeed: 0.018 + Math.random() * 0.032,
       rot: Math.random() * Math.PI,
-      vrot: (Math.random() - 0.5) * 0.011,
-      alpha: kind === 'dendrite' ? (0.28 + Math.random() * 0.32) : (kind === 'star' ? (0.24 + Math.random() * 0.3) : (0.16 + Math.random() * 0.34)),
+      vrot: (Math.random() - 0.5) * 0.012,
+      alpha: kind === 'nearBokeh' ? (0.14 + Math.random() * 0.18)
+        : kind === 'dendrite' ? (0.30 + Math.random() * 0.36)
+        : kind === 'star' ? (0.26 + Math.random() * 0.32)
+        : (0.20 + Math.random() * 0.36),
       kind,
     };
   }
 
-  function drawDendriteSnowflake(x, y, r, rot, color) {
+  function drawSoftBokeh(x, y, r, rgb, alpha) {
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, 'rgba(' + rgb + ',' + alpha.toFixed(3) + ')');
+    g.addColorStop(0.45, 'rgba(' + rgb + ',' + (alpha * 0.45).toFixed(3) + ')');
+    g.addColorStop(1, 'rgba(' + rgb + ',0)');
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = g;
+    ctx.fill();
+  }
+
+  function drawDendriteSnowflake(x, y, r, rot, rgb, alpha) {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(rot);
-    ctx.strokeStyle = color;
+    // Soft luminous frost aura behind crystal
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 1.15);
+    g.addColorStop(0, 'rgba(' + rgb + ',' + (alpha * 0.28).toFixed(3) + ')');
+    g.addColorStop(1, 'rgba(' + rgb + ',0)');
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.15, 0, Math.PI * 2);
+    ctx.fillStyle = g;
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(' + rgb + ',' + alpha.toFixed(3) + ')';
     ctx.lineCap = 'round';
     ctx.lineWidth = r > 10 ? 1.05 : 0.85;
     for (let i = 0; i < 6; i++) {
       ctx.rotate(Math.PI / 3);
-      // Primary arm
       ctx.beginPath();
       ctx.moveTo(0, 0);
       ctx.lineTo(0, -r);
-      // Inner fern sub-branches
-      ctx.moveTo(0, -r * 0.42);
-      ctx.lineTo(r * 0.28, -r * 0.62);
-      ctx.moveTo(0, -r * 0.42);
-      ctx.lineTo(-r * 0.28, -r * 0.62);
-      // Outer fern sub-branches
-      ctx.moveTo(0, -r * 0.72);
-      ctx.lineTo(r * 0.22, -r * 0.88);
-      ctx.moveTo(0, -r * 0.72);
-      ctx.lineTo(-r * 0.22, -r * 0.88);
+      ctx.moveTo(0, -r * 0.38);
+      ctx.lineTo(r * 0.30, -r * 0.60);
+      ctx.moveTo(0, -r * 0.38);
+      ctx.lineTo(-r * 0.30, -r * 0.60);
+      ctx.moveTo(0, -r * 0.68);
+      ctx.lineTo(r * 0.22, -r * 0.86);
+      ctx.moveTo(0, -r * 0.68);
+      ctx.lineTo(-r * 0.22, -r * 0.86);
       ctx.stroke();
     }
-    // Soft luminous crystal core
     ctx.beginPath();
-    ctx.arc(0, 0, Math.max(0.9, r * 0.12), 0, Math.PI * 2);
-    ctx.fillStyle = color;
+    ctx.arc(0, 0, Math.max(1.0, r * 0.13), 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(' + rgb + ',' + Math.min(1, alpha * 1.2).toFixed(3) + ')';
     ctx.fill();
     ctx.restore();
   }
 
-  function drawStarCrystal(x, y, r, rot, color) {
+  function drawStarCrystal(x, y, r, rot, rgb, alpha) {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(rot);
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 0.8;
+    ctx.strokeStyle = 'rgba(' + rgb + ',' + alpha.toFixed(3) + ')';
+    ctx.lineWidth = 0.82;
     ctx.lineCap = 'round';
     for (let i = 0; i < 6; i++) {
       ctx.rotate(Math.PI / 3);
       ctx.beginPath();
       ctx.moveTo(0, 0);
       ctx.lineTo(0, -r);
-      ctx.moveTo(0, -r * 0.58);
+      ctx.moveTo(0, -r * 0.56);
       ctx.lineTo(r * 0.25, -r * 0.78);
-      ctx.moveTo(0, -r * 0.58);
+      ctx.moveTo(0, -r * 0.56);
       ctx.lineTo(-r * 0.25, -r * 0.78);
       ctx.stroke();
     }
@@ -285,7 +342,6 @@ ${mode === 'sidecar' ? '<script src="/preload.js"></script>' : ''}
   for (let i = 0; i < COUNT; i++) flakes.push(spawn(true));
   window.addEventListener('resize', resize);
 
-  // Redraw frost branches when theme toggles
   let lastTheme = document.documentElement.getAttribute('data-theme');
   let t = 0;
   function frame() {
@@ -297,27 +353,47 @@ ${mode === 'sidecar' ? '<script src="/preload.js"></script>' : ''}
     }
     if (enabled) {
       t += 1;
+      mouseVx *= 0.94;
+      const windGust = Math.sin(t * 0.006) * 0.28 + Math.sin(t * 0.017) * 0.12;
       const isLight = curTheme === 'light';
-      const rgb = isLight ? '125, 168, 212' : '232, 246, 255';
+      const rgb = isLight ? '115, 162, 210' : '236, 248, 255';
+
+      // Subtle glistening frost sparkles on branch tips
+      for (let s = 0; s < sparkles.length; s++) {
+        const sp = sparkles[s];
+        const glow = 0.22 + 0.45 * (0.5 + 0.5 * Math.sin(t * sp.speed + sp.phase));
+        drawSoftBokeh(sp.x, sp.y, sp.r * 2.2, rgb, glow * 0.55);
+      }
+
       for (let i = 0; i < flakes.length; i++) {
         const f = flakes[i];
-        f.y += f.vy;
-        f.x += f.vx + Math.sin(t * f.swayFreq + f.phase) * f.swayAmp;
+        // Interactive gentle cursor swirl
+        let pushX = 0, pushY = 0;
+        if (mouseX > -9000) {
+          const dx = f.x - mouseX;
+          const dy = f.y - mouseY;
+          const dist2 = dx * dx + dy * dy;
+          if (dist2 < 19600 && dist2 > 1) {
+            const force = (1 - Math.sqrt(dist2) / 140) * 0.55 * f.depth;
+            pushX = mouseVx * force + (dx / Math.sqrt(dist2)) * force * 0.35;
+            pushY = (dy / Math.sqrt(dist2)) * force * 0.2;
+          }
+        }
+        f.y += f.vy + pushY;
+        f.x += f.vx + windGust * f.depth + Math.sin(t * f.swayFreq + f.phase) * f.swayAmp + pushX;
         f.rot += f.vrot;
-        if (f.y > h + 22 || f.x < -26 || f.x > w + 26) {
+        if (f.y > h + 30 || f.x < -36 || f.x > w + 36) {
           flakes[i] = spawn(false);
           continue;
         }
-        const color = 'rgba(' + rgb + ',' + f.alpha.toFixed(3) + ')';
+        const twinkle = 0.72 + 0.28 * Math.sin(t * f.twinkleSpeed + f.twinklePhase);
+        const alpha = f.alpha * twinkle;
         if (f.kind === 'dendrite') {
-          drawDendriteSnowflake(f.x, f.y, f.r, f.rot, color);
+          drawDendriteSnowflake(f.x, f.y, f.r, f.rot, rgb, alpha);
         } else if (f.kind === 'star') {
-          drawStarCrystal(f.x, f.y, f.r, f.rot, color);
+          drawStarCrystal(f.x, f.y, f.r, f.rot, rgb, alpha);
         } else {
-          ctx.beginPath();
-          ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-          ctx.fillStyle = color;
-          ctx.fill();
+          drawSoftBokeh(f.x, f.y, f.r, rgb, alpha);
         }
       }
     }

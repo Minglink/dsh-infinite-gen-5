@@ -91,14 +91,18 @@ function tryProxyLiveBridge(pathname, queryObj = {}, options = {}) {
 }
 
 let cachedHtml = null;
-let cachedClientMtime = 0;
-function renderWorkbenchPage() {
+let cachedMtimeSig = '';
+async function renderWorkbenchPage() {
   const clientJsPath = path.join(repoRoot, 'client.js');
-  let mtime = 0;
-  try { mtime = fs.statSync(clientJsPath).mtimeMs; } catch { mtime = 0; }
-  if (!cachedHtml || mtime !== cachedClientMtime) {
-    cachedClientMtime = mtime;
-    cachedHtml = buildFullWorkbenchHtml({
+  const htmlModPath = path.join(repoRoot, 'source', 'mcp_workbench_html.js');
+  let cMtime = 0, hMtime = 0;
+  try { cMtime = fs.statSync(clientJsPath).mtimeMs; } catch { cMtime = 0; }
+  try { hMtime = fs.statSync(htmlModPath).mtimeMs; } catch { hMtime = 0; }
+  const sig = `${cMtime}:${hMtime}`;
+  if (!cachedHtml || sig !== cachedMtimeSig) {
+    cachedMtimeSig = sig;
+    const mod = await import(`${pathToFileURL(htmlModPath).href}?v=${Math.floor(hMtime)}`);
+    cachedHtml = mod.buildFullWorkbenchHtml({
       mode: 'sidecar',
       clientJsPath,
     });
@@ -108,7 +112,7 @@ function renderWorkbenchPage() {
 
 const app = new SidecarApp();
 
-app.page('/', () => renderWorkbenchPage());
+app.page('/', async () => await renderWorkbenchPage());
 
 app.api('/ig5-jobs', async () => {
   const live = await tryProxyLiveBridge('/ig5-jobs');
