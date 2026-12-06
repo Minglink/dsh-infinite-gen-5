@@ -167,80 +167,71 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install_multihost.
 
 ---
 
-## 🚀 快速安装
+## 🚀 快速安装（Windows x64 · v1.6.0 全宿主通用教程）
 
-### Windows x64（推荐，双击一键安装 · 完整安装约 5–10 分钟）
+**无限五代 IG5 v1.6.0** 提供 Windows x64 **自包含完整安装包（~415 MB，4,767 个校验文件）**，内置完整 Ghidra 12.1.4 / JDK / Python / x64dbg / Unicorn / 内置 `xdec` 运行时，**不需要商业 IDA 授权**。无论你使用 **DeepSeek Harness、Google Antigravity（反重力）、Claude Code、OpenAI Codex CLI 还是 Cursor 等任意 MCP 客户端**，都只需下载这同一个安装包，多宿主自动共享同一份内置引擎（零重复占用磁盘）。
 
-需要已安装的 DeepSeek Harness（**已实测适配官方最新版本 `v0.2.2-rc.5`**，声明兼容 `>=0.2.0-rc.1 <0.3.0-0`）。完整包约 **413 MB**，内置 Ghidra/JDK/Python、x64dbg/Python/bridge 与上游许可清单；**不需要商业 IDA 安装**，DSH 本体需提前安装并至少启动过一次（以初始化 `%USERPROFILE%\.dsh\profiles`）。
+### 第一步：下载并解压自包含安装包
 
-> [!IMPORTANT]
-> **完整安装大约需要 1–3 分钟**（已升级 C# 多核并行 SHA-256 校验，自动核验 4,767 个文件、部署双引擎运行时并完成 Profile 注册），期间请耐心等待，**切勿中途关闭黑色命令行窗口**，直至看到 `[OK] Setup complete!` 提示并自动拉起 DeepSeek Harness。
+1. 前往 [**v1.6.0 Release（Latest）**](https://github.com/Minglink/dsh-infinite-gen-5/releases/tag/v1.6.0) 下载 `IG5-1.6.0-Windows-x64-portable.zip`（`434,770,742` 字节 / ~415 MB）及同名 `.sha256`。
+   - 官方 SHA-256：`878b79fdbd6eaefca2c6fad1d7157e9a779fecae0f8ff574502678e011d1fd54`
+2. 完整解压到一个固定独立目录（例如 `D:\IG5-1.6.0`，保留根目录 `install.bat`、`uninstall.bat`、`plugin/`、`manifest.json`；**请勿下载 GitHub 自动生成的 Source code ZIP，源码包不含内置引擎**）。
 
-1. 从 [v1.6.0 Release](https://github.com/Minglink/dsh-infinite-gen-5/releases/tag/v1.6.0) 下载 `IG5-1.6.0-Windows-x64-portable.zip`（约 415 MB）和同名 `.sha256`，核对 SHA-256：`878b79fdbd6eaefca2c6fad1d7157e9a779fecae0f8ff574502678e011d1fd54`
-2. 完整解压到一个独立目录（保留根目录 `install.bat`、`plugin/`、`manifest.json`）
-3. **方式 A（推荐，DeepSeek Harness 一键安装）**：直接**双击 `install.bat`**（自动关闭运行中的 `DeepSeek Harness.exe`、绕过 PowerShell 执行策略完成全量 SHA-256 校验与 Profile 注册，并自动重新拉起 DSH）
-4. **方式 B（Antigravity / Claude Code / Codex / DSH 四端一键安装）**：在解压根目录打开 PowerShell，执行：
+### 第二步：按你的 AI 宿主选择一键安装方式
+
+#### 方式 1：全宿主一键挂载（推荐 · Antigravity / Claude Code / OpenAI Codex / DSH）
+在解压后的根目录打开 PowerShell，运行对应命令（默认开启 `Full 44` 工具面 + `auto` 全自动免审批模式）：
 
 ```powershell
-# 同时挂载 Antigravity、Claude Code、OpenAI Codex 与 DSH（共享同一份内置引擎）
+# 一键同时安装到本机所有宿主（Antigravity + Claude Code + OpenAI Codex + DSH）
 powershell -NoProfile -ExecutionPolicy Bypass -File .\plugin\scripts\install_multihost.ps1 -Targets all
+
+# 也可按需只安装单个或多个宿主（逗号分隔）
+powershell -NoProfile -ExecutionPolicy Bypass -File .\plugin\scripts\install_multihost.ps1 -Targets antigravity
+powershell -NoProfile -ExecutionPolicy Bypass -File .\plugin\scripts\install_multihost.ps1 -Targets claude
+powershell -NoProfile -ExecutionPolicy Bypass -File .\plugin\scripts\install_multihost.ps1 -Targets codex
 ```
 
-5. 启动宿主后，执行 `/ig5 engines` 与 `ig5_doctor` 确认引擎就绪；通过 `ig5_profile` 可核对 `version=1.6.0`、`implementationRevision=20261205-release-1.6.0`（支持 `uninstall.bat` 一键卸载）
+- **Google Antigravity（反重力）**：自动安装至 `~/.gemini/config/plugins/ig5-workbench`（含 44 工具 + 9 技能 + `ig5-reverser` 子代理 + Sidecar 10 标签冰晶飘雪工作台 + 自动弹出规则）。安装后**重启反重力**（或在 Plugins Manager 重新开关一次 `ig5-workbench`）即可使用。
+- **Claude Code**：自动写入 `~/.claude.json`、`~/.claude/skills/`（9 技能）与 `~/.claude/agents/ig5-reverser.md`（亦支持在 `plugin/` 根目录通过 `.claude-plugin/plugin.json` 直接加载）。重启 Claude Code 生效。
+- **OpenAI Codex CLI**：自动写入 `~/.codex/config.toml`（`[mcp_servers.ig5_workbench]`）与 `~/.codex/skills/`（9 技能）。重启 Codex 生效。
+- **Cursor / Windsurf / Cline 等通用 MCP 客户端**：在客户端 MCP 配置中新增 Stdio 服务，指向解压目录下的 `node` + `D:\IG5-1.6.0\plugin\mcp_server.js --toolset full` 即可。
 
-> [!NOTE]
-> **Source code ZIP / tar.gz 与 git clone 是维护源码，不是完整离线安装包。** 普通安装请下载上述命名的 Windows 完整 ZIP。仅切换插件开关可能复用旧模块，更新后应冷启动 DSH。
+#### 方式 2：DeepSeek Harness（DSH）双击一键安装
+> 需先安装 DeepSeek Harness（声明兼容 `>=0.2.0-rc.1 <0.3.0-0`，已实测 `v0.2.2-rc.5`）并至少启动过一次以初始化 `%USERPROFILE%\.dsh\profiles`。
+
+1. 直接**双击解压根目录的 `install.bat`**（自动关闭运行中的 DSH、通过 C# 多核并行校验全部 4,767 个文件、部署插件与运行时并自动重新拉起 DSH，全程约 **1–3 分钟**，期间请勿关闭黑色命令行窗口）。
+2. 如需卸载，双击根目录 **`uninstall.bat`** 即可干净移除。
+
+### 第三步：30 秒安装验收
+
+重启对应宿主后，在对话中直接输入：
+- `运行 ig5_doctor 检查引擎状态，并查看 ig5_profile 版本`
+- 核对返回 `version = 1.6.0`、`implementationRevision = 20261205-release-1.6.0`，且 `Ghidra` / `x64dbg` / 内置 `xdec` 均显示可用；之后直接丢给 AI 一个二进制样本路径，**AI 将全自动分析并自动弹出 10 标签冰晶毛玻璃可视化工作台**。
 
 <details>
-<summary>📦 源码安装、离线资产复用与修复</summary>
+<summary>📦 进阶：源码仓安装、离线供体复用与资产修复</summary>
 
-在最新源码根目录执行：
+若你是从 `git clone` 源码仓运行（而非下载 `v1.6.0` 完整便携包），需先补齐原生引擎运行资产：
 
 ```powershell
+# 源码根目录自动拉取运行资产并安装 DSH 插件
 & .\install.ps1
+
+# 源码仓一键同步到 Antigravity / Claude Code / Codex / DSH（已具备 runtimes/ 后执行）
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install_multihost.ps1 -Targets all
 ```
 
-源码安装器首次联网获取固定供体，仅补齐 `runtimes/` 和 `third_party/sources/`，不覆盖当前插件代码。`scripts/distribution.json` 仍固定到 [1.0.0 资产基线](https://github.com/Minglink/dsh-infinite-gen-5/releases/tag/v1.0.0-dsh021-20261010)，这只是原生依赖供体，不表示当前源码回退到 1.0.0。
-
-已有原始固定 ZIP 时可离线复用，文件必须放在源码目录之外：
-
-```powershell
-& .\install.ps1 -DistributionArchive 'D:\IG5-1.0.0-Windows-x64-dsh021-full-20261010.zip' -Offline
-```
-
-固定供体 ZIP 的 SHA-256：`a2459ddca1f19e5eec2d7918c504f133889809800a0b277e1e379d3ce1459b54`。这是 **1.0.0 供体**的校验值，不是 1.3.0 完整 ZIP 的校验值。
-
-也可使用已核验、包含 `manifest.json` 和 `plugin/` 的完整解压根目录：
-
-```powershell
-& .\install.ps1 -DistributionRoot 'C:\已解压的完整发行包根目录' -Offline
-```
-
-`-DistributionArchive` 与 `-DistributionRoot` 不能同时使用。只传 `-Offline` 但缺少完整资产时，安装器会拒绝并给出指引。
-
-包含 `-RepairAssets` 参数的新安装器完整包，在核心代码仍与外层清单一致时，可显式修复运行资产：
-
-```powershell
-& .\plugin\install.ps1 -RepairAssets -DistributionArchive 'D:\IG5-1.0.0-Windows-x64-dsh021-full-20261010.zip' -Offline
-```
-
-不要把新安装脚本单独拷入旧的哈希封存包。SHA 不符时保留相对路径、Expected/Actual SHA-256 和大小，先核对原始 ZIP；不能直接归咎某个解压工具。维护者重建说明见 [BUILD](docs/BUILD.md)。
+- **离线供体复用**：已有固定 1.0.0 供体 ZIP（SHA-256：`a2459ddca1f19e5eec2d7918c504f133889809800a0b277e1e379d3ce1459b54`，须置于源码目录外）时可执行 `& .\install.ps1 -DistributionArchive 'D:\IG5-1.0.0-Windows-x64-dsh021-full-20261010.zip' -Offline`，或指向已解压供体 `& .\install.ps1 -DistributionRoot 'C:\供体根目录' -Offline`。
+- **资产修复**：`& .\plugin\install.ps1 -RepairAssets -DistributionArchive '<供体ZIP>' -Offline`。维护者重建说明见 [BUILD](docs/BUILD.md)。
 
 </details>
 
-### 其他平台与宿主兼容
+### 其他平台说明
 
-- **多宿主一核四端原生兼容（Antigravity 反重力 / Claude Code / OpenAI Codex / DeepSeek Harness）** — 在源码或解压目录运行一条命令即可将 IG5 的 **44 个工具（Core 8 → Full 44 动态展开）、8 个工作流技能、专用子代理 `ig5-reverser` 及 MCP App 交互式 SVG CFG 工作台**同时挂载到各大 AI 编程宿主（自动共享同一份 `runtimes/` 引擎目录，零重复拷贝）：
-  ```powershell
-  # 一键安装到 Antigravity（反重力）、Claude Code 与 OpenAI Codex（也可单独传 -Targets antigravity / claude / codex）
-  powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install_multihost.ps1 -Targets all
-  ```
-  - **Antigravity（反重力）**：自动安装至 `~/.gemini/config/plugins/ig5-workbench`，内置 `ui://ig5/workbench.html` **侧边栏（`aux_pane`）与全屏（`global`）SVG CFG 可视化工作台**
-  - **Claude Code**：支持仓库根目录 `.claude-plugin/plugin.json` + `.mcp.json` 直接加载或写入 `~/.claude.json` 与 `~/.claude/skills/`
-  - **OpenAI Codex CLI**：自动配置 `~/.codex/config.toml` `[mcp_servers.ig5_workbench]` 与 `~/.codex/skills/`
-- **macOS Apple Silicon** — 实验性 `darwin-arm64` Ghidra 静态车道，需要独立准备运行包；Windows ZIP 和 `install.ps1` 不适用。不支持 x64dbg/Windows 原生调试，也不包含可用的 macOS Unicorn 运行时。见 [macOS 指南](docs/MACOS_RUNTIME.md)
-- **Android / iOS** — 未完成真机验收或原生运行包。支持 ARM64 目标分析，不等于支持手机宿主
-- **DSH** — 声明范围为 `@deepseek-ai/dsh >=0.2.0-rc.1 <0.3.0-0`（同时写入 `engines.dsh` 与 `peerDependencies`），宿主按 `includePrerelease: true` 判断。已实测适配官方最新版本 **DeepSeek Harness `v0.2.2-rc.5`** 及 `0.2.1-alpha.1`。见 [兼容记录](docs/DSH_COMPATIBILITY.md)
+- **macOS Apple Silicon** — 实验性 `darwin-arm64` Ghidra 静态车道，需要独立准备运行包；Windows ZIP 不适用，不支持 x64dbg 原生调试。见 [macOS 指南](docs/MACOS_RUNTIME.md)
+- **Android / iOS** — 支持 ARM64 ELF / Mach-O / APK 目标分析，未完成手机端本地宿主运行包
+- **DeepSeek Harness 版本兼容** — 声明范围为 `@deepseek-ai/dsh >=0.2.0-rc.1 <0.3.0-0`，已实测 `v0.2.2-rc.5` 与 `0.2.1-alpha.1`。见 [兼容记录](docs/DSH_COMPATIBILITY.md)
 
 ## 🧭 新手 5 步快速上手（教程）
 
