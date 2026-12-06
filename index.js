@@ -395,6 +395,16 @@ function formatWindowsCommandLineArgs(argv) {
   }).join(' ');
 }
 
+// 后台作业的执行上下文：作业生命周期由 job 决定，不能继承触发它的工具调用 signal。
+// 宿主在工具返回后 abort 调用 signal；AsyncLocalStorage 会把父 store 的 aborted signal
+// 带进后台 run，worker 启动前的 checkCancelled 会立刻抛 ABORT_ERR。这里换成作业自建 signal，
+// 其余上下文（engine/agentId 等）照常继承。取消仍由 job 的 cancel()/job_kill 负责。
+function detachJobScope(scope, fn) {
+  if (!scope || typeof scope.run !== 'function') return fn();
+  const signal = new AbortController().signal;
+  return scope.run({ ...(scope.getStore() || {}), signal }, fn);
+}
+
 function defineIg5Tools(ctx, mgr, cfg) {
   const spill = (session, ea, code) => {
     const dir = path.join(cfg.artifactDir, 'decompile', session.artifactId, session.engine);
@@ -584,7 +594,11 @@ function defineIg5Tools(ctx, mgr, cfg) {
           ...(owner ? { owner } : {}),
           run: (job) => {
             mgr.trackJob(job.id, target, label);
-            const done = (async () => {
+            // 后台作业的生命周期属于 job，不继承触发它的工具调用 signal：
+            // 工具返回后宿主会 abort 该 signal，worker 启动前的 checkCancelled 会立刻命中
+            // ABORT_ERR，表现为「后台分析秒失败：IG5 operation cancelled before execution」。
+            // 取消仍由下面的 cancel()（mgr.close + finishJob('killed')）与 job_kill 负责。
+            const done = detachJobScope(mgr.scope, async () => {
               try {
                 const info = await mgr.open(target, auto, {
                   fresh,
@@ -606,7 +620,7 @@ function defineIg5Tools(ctx, mgr, cfg) {
                 mgr.finishJob(job.id, 'failed', msg.slice(0, 200));
                 return { status: 'failed', detail: msg.slice(0, 200) };
               }
-            })();
+            });
             return {
               cancel: (reason) => {
                 mgr.close(target, false, args.engine);
@@ -1368,6 +1382,7 @@ function defineIg5Tools(ctx, mgr, cfg) {
 
 // ── ig5dash 会话投影（只折叠已提交的 tool 事件，model-visible ⟺ logged） ────
 // ── 插件入口（具名导出，无 default export） ─────────────────────────────────
+export { detachJobScope };
 export const name = PLUGIN_ID;
 export const inject = ['tools', 'sessionProjections'];
 
