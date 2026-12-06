@@ -52,7 +52,8 @@ def entropy(data):
     if not data:
         return 0.0
     total = len(data)
-    return -sum(count / total * math.log2(count / total) for count in Counter(data).values())
+    val = -sum(count / total * math.log2(count / total) for count in Counter(data).values())
+    return 0.0 if val == 0.0 else val
 
 
 def _sample_entropy(src, offset, length, limits, budget):
