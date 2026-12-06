@@ -174,18 +174,19 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install_multihost.
 需要已安装的 DeepSeek Harness（**已实测适配官方最新版本 `v0.2.2-rc.5`**，声明兼容 `>=0.2.0-rc.1 <0.3.0-0`）。完整包约 **413 MB**，内置 Ghidra/JDK/Python、x64dbg/Python/bridge 与上游许可清单；**不需要商业 IDA 安装**，DSH 本体需提前安装并至少启动过一次（以初始化 `%USERPROFILE%\.dsh\profiles`）。
 
 > [!IMPORTANT]
-> **完整安装大约需要 5–10 分钟**（包含 4,718 个文件全量 SHA-256 校验、双引擎运行时部署与 Profile 注册），期间请耐心等待，**切勿中途关闭黑色命令行窗口**，直至看到 `[OK] Setup complete!` 提示并自动拉起 DeepSeek Harness。
+> **完整安装大约需要 1–3 分钟**（已升级 C# 多核并行 SHA-256 校验，自动核验 4,767 个文件、部署双引擎运行时并完成 Profile 注册），期间请耐心等待，**切勿中途关闭黑色命令行窗口**，直至看到 `[OK] Setup complete!` 提示并自动拉起 DeepSeek Harness。
 
-1. 从 [v1.4.0 Release](https://github.com/Minglink/dsh-infinite-gen-5/releases/tag/v1.4.0) 下载 `IG5-1.4.0-Windows-x64-portable.zip` 和同名 `.sha256`，核对 SHA-256：`ebfebc785d7044e60f6b7910cf721775c284e11bbeb1cfe`
+1. 从 [v1.6.0 Release](https://github.com/Minglink/dsh-infinite-gen-5/releases/tag/v1.6.0) 下载 `IG5-1.6.0-Windows-x64-portable.zip`（约 415 MB）和同名 `.sha256`，核对 SHA-256：`878b79fdbd6eaefca2c6fad1d7157e9a779fecae0f8ff574502678e011d1fd54`
 2. 完整解压到一个独立目录（保留根目录 `install.bat`、`plugin/`、`manifest.json`）
-3. **方式 A（推荐，一键安装）**：直接**双击 `install.bat`**（自动关闭运行中的 `DeepSeek Harness.exe`、绕过 PowerShell 执行策略完成全量 SHA-256 校验与 Profile 注册，并自动重新拉起 DSH；**请耐心等待约 5–10 分钟直至安装完整**）
-4. **方式 B（PowerShell 命令行）**：在解压根目录打开 PowerShell，执行：
+3. **方式 A（推荐，DeepSeek Harness 一键安装）**：直接**双击 `install.bat`**（自动关闭运行中的 `DeepSeek Harness.exe`、绕过 PowerShell 执行策略完成全量 SHA-256 校验与 Profile 注册，并自动重新拉起 DSH）
+4. **方式 B（Antigravity / Claude Code / Codex / DSH 四端一键安装）**：在解压根目录打开 PowerShell，执行：
 
 ```powershell
-& .\plugin\install.ps1
+# 同时挂载 Antigravity、Claude Code、OpenAI Codex 与 DSH（共享同一份内置引擎）
+powershell -NoProfile -ExecutionPolicy Bypass -File .\plugin\scripts\install_multihost.ps1 -Targets all
 ```
 
-5. 启动 DSH 后，在会话中执行 `/ig5 engines` 与 `ig5_doctor` 确认引擎就绪；通过 `ig5_profile` 可核对 `version=1.4.0`、`implementationRevision=20261120-release-1.4.0`（支持 `uninstall.bat` 一键卸载）
+5. 启动宿主后，执行 `/ig5 engines` 与 `ig5_doctor` 确认引擎就绪；通过 `ig5_profile` 可核对 `version=1.6.0`、`implementationRevision=20261205-release-1.6.0`（支持 `uninstall.bat` 一键卸载）
 
 > [!NOTE]
 > **Source code ZIP / tar.gz 与 git clone 是维护源码，不是完整离线安装包。** 普通安装请下载上述命名的 Windows 完整 ZIP。仅切换插件开关可能复用旧模块，更新后应冷启动 DSH。
@@ -331,7 +332,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install_multihost.
 免费开源，采用 CC BY-NC-SA 4.0（署名-非商业性使用-相同方式共享）。可自由用于个人研究、安全审计、CTF 与教学；商业售卖、付费倒卖与二开商用被明确禁止，详见文末许可声明。
 
 **怎么安装 IG5？**
-Windows x64 用户从 [v1.4.0 Release](https://github.com/Minglink/dsh-infinite-gen-5/releases/tag/v1.4.0) 下载自包含安装包（约 413 MB），解压后直接**双击 `install.bat`**（或在根目录 PowerShell 执行 `& .\plugin\install.ps1`），启动 DSH 后用 `/ig5 engines` 验证。完整步骤见[快速安装](#local-install)。
+Windows x64 用户从 [v1.6.0 Release](https://github.com/Minglink/dsh-infinite-gen-5/releases/tag/v1.6.0) 下载自包含安装包（约 415 MB），解压后直接**双击 `install.bat`**（DSH 一键安装），或在解压根目录执行 `.\plugin\scripts\install_multihost.ps1 -Targets all` 同时挂载 Antigravity / Claude Code / Codex / DSH。完整步骤见[快速安装](#local-install)。
 
 **IG5 支持哪些平台？**
 Windows x64 完整支持（安装包内置全部运行时）；macOS Apple Silicon 提供实验性 Ghidra 静态车道；目标侧支持 x86/x64/ARM64 等架构的静态分析。详见 [macOS 指南](docs/MACOS_RUNTIME.md) 与 [DSH 兼容记录](docs/DSH_COMPATIBILITY.md)。

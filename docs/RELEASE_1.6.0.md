@@ -26,3 +26,4 @@
 - **工具面预算**：Core 8 `1,914 / 4,000` tokens，Full 44 `18,461 / 19,000` tokens（最大单工具 `ig5_workspace` 2,609 tokens）。
 - **核心门禁套件（`node tools/ci/run-gate.mjs`）**：**144/144 全部通过**（失败 0、超时 0、缺失 0），包含 `mcp-multihost` 与 `v16-features` 全量回归。
 - **审查台账说明（`docs/review/ledger.json`）**：敏感闭包共 41 个关键文件（28 有效、11 因本轮演进已过期、2 新增 `mcp_server.js` / `source/mcp_host_bridge.js` 待审查）；本版本不冒称真人签核，严格遵循「未经用户明确授权不得代签」纪律，待后续真人复审或显式授权代理复审更新台账。
+- **Windows x64 自包含便携发行包**：`IG5-1.6.0-Windows-x64-portable.zip`（`434,770,742` 字节 / ~414.6 MB，含 4,767 个校验文件，SHA-256：`878b79fdbd6eaefca2c6fad1d7157e9a779fecae0f8ff574502678e011d1fd54`，已发布至 [v1.6.0 Release](https://github.com/Minglink/dsh-infinite-gen-5/releases/tag/v1.6.0)）。
