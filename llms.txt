@@ -56,4 +56,4 @@ For DeepSeek Harness portable installation, download the Windows x64 self-contai
 ## Citation & Community
 
 - **Citation**: `Minglink, "Infinite Gen 5 (IG5): Full-Auto Multi-Agent Reverse-Engineering Workbench & MCP Server", GitHub repository dsh-infinite-gen-5, 2026. https://github.com/Minglink/dsh-infinite-gen-5`
-- **Community**: QQ Group `1084913983` · Tencent Channel `pd86424753` · Forum [OpenOrigin](https://openorigin.link/)
+- **Community**: QQ Group `1139440802` · Tencent Channel `pd86424753` · Forum [OpenOrigin](https://openorigin.link/)
