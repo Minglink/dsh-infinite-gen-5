@@ -53,7 +53,7 @@ import { RootInvestigationStore } from './source/investigation_root.js';
 // 零提示词注入；指导载体 = 工具描述 + 会话流卡片。
 
 const PLUGIN_ID = 'dsh-infinite-gen-5';
-const PLUGIN_VERSION = '1.6.0';
+const PLUGIN_VERSION = '1.6.1';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const WORKER = path.join(HERE, 'worker', 'ig5_worker.py');
 
@@ -575,46 +575,64 @@ function defineIg5Tools(ctx, mgr, cfg) {
           return { ...(await runInline()), background: false, backgroundUnavailable: true };
         }
 
+        const label = `IG5 分析 ${path.basename(target)}`;
+        const launchOpen = (job) => {
+          mgr.trackJob(job.id, target, label);
+          const done = (async () => {
+            try {
+              const info = await mgr.open(target, auto, {
+                fresh,
+                engine: args.engine,
+                analysisTimeout: args.analysis_timeout,
+                analysisProfile: args.analysis_profile,
+                onProgress: (p) => {
+                  job.updateProgress(formatProgress(p));
+                  mgr.noteProgress(target, p, job.id);
+                },
+              });
+              const summary = `IG5 ${info.partial ? '分析预算到期，返回部分结果' : '分析完成'}: ${path.basename(info.target ?? target)} · ${info.n_funcs} 函数 · ${info.bits} 位 · ${((info.elapsedMs ?? 0) / 1000).toFixed(1)}s`;
+              job.append(summary + '\n', { channel: 'stdout' });
+              mgr.finishJob(job.id, 'completed', `${info.partial ? '部分分析 · ' : ''}${info.n_funcs} 函数`);
+              return { status: 'completed', detail: `${info.partial ? '部分分析 · ' : ''}${info.n_funcs} 函数`, result: JSON.stringify(dimsOf(info)) };
+            } catch (e) {
+              const msg = publicEngineError(e, cfg);
+              job.append(`IG5 分析失败: ${msg}\n`, { channel: 'stderr' });
+              mgr.finishJob(job.id, 'failed', msg.slice(0, 200));
+              return { status: 'failed', detail: msg.slice(0, 200) };
+            }
+          })();
+          return {
+            cancel: (reason) => {
+              mgr.close(target, false, args.engine);
+              mgr.finishJob(job.id, 'killed', reason ?? 'cancelled');
+            },
+            done,
+          };
+        };
+
+        // DSH 0.3 accepts owned jobs only for a live registered Agent and
+        // requires a job controller scoped to that Agent. The browser workbench
+        // route has no model turn: track its analysis locally in mgr instead of
+        // forging an owner. Model-initiated calls keep the native job lifecycle.
+        if (exec?.agent?.isWorkbenchUi === true) {
+          const jobId = `ig5-open-ui-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+          const localJob = { id: jobId, updateProgress() {}, append() {} };
+          launchOpen(localJob);
+          return {
+            kind: 'background',
+            jobId,
+            target,
+            hint: '分析在后台运行：右栏 IG5 工作台实时显示进度。',
+          };
+        }
+
         // Agent 身份就是 SessionId（Agent.id），作业归属以它为准
         const owner = exec?.agent?.id ?? exec?.agent?.sessionId;
-        const label = `IG5 分析 ${path.basename(target)}`;
         const jobId = jobs.start({
           kind: 'ig5-open',
           label,
           ...(owner ? { owner } : {}),
-          run: (job) => {
-            mgr.trackJob(job.id, target, label);
-            const done = (async () => {
-              try {
-                const info = await mgr.open(target, auto, {
-                  fresh,
-                  engine: args.engine,
-                  analysisTimeout: args.analysis_timeout,
-                  analysisProfile: args.analysis_profile,
-                  onProgress: (p) => {
-                    job.updateProgress(formatProgress(p));
-                    mgr.noteProgress(target, p, job.id);
-                  },
-                });
-                const summary = `IG5 ${info.partial ? '分析预算到期，返回部分结果' : '分析完成'}: ${path.basename(info.target ?? target)} · ${info.n_funcs} 函数 · ${info.bits} 位 · ${((info.elapsedMs ?? 0) / 1000).toFixed(1)}s`;
-                job.append(summary + '\n', { channel: 'stdout' });
-                mgr.finishJob(job.id, 'completed', `${info.partial ? '部分分析 · ' : ''}${info.n_funcs} 函数`);
-                return { status: 'completed', detail: `${info.partial ? '部分分析 · ' : ''}${info.n_funcs} 函数`, result: JSON.stringify(dimsOf(info)) };
-              } catch (e) {
-                const msg = publicEngineError(e, cfg);
-                job.append(`IG5 分析失败: ${msg}\n`, { channel: 'stderr' });
-                mgr.finishJob(job.id, 'failed', msg.slice(0, 200));
-                return { status: 'failed', detail: msg.slice(0, 200) };
-              }
-            })();
-            return {
-              cancel: (reason) => {
-                mgr.close(target, false, args.engine);
-                mgr.finishJob(job.id, 'killed', reason ?? 'cancelled');
-              },
-              done,
-            };
-          },
+          run: launchOpen,
         });
 
         return {

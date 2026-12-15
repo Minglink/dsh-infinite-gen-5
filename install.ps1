@@ -10,9 +10,12 @@ param(
     [string]$DistributionArchive,
     [switch]$RepairAssets,
     [switch]$Offline,
-    [string]$DshRoot = (Join-Path $env:USERPROFILE '.dsh')
+    [string]$DshRoot = ''
 )
 $ErrorActionPreference = 'Stop'
+if ([string]::IsNullOrWhiteSpace($DshRoot)) {
+    $DshRoot = if (-not [string]::IsNullOrWhiteSpace($env:DSH_HOME)) { $env:DSH_HOME } else { Join-Path $env:USERPROFILE '.dsh' }
+}
 . (Join-Path $PSScriptRoot 'scripts\runtime_pack.ps1')
 . (Join-Path $PSScriptRoot 'scripts\bootstrap_distribution.ps1')
 $pluginName = 'dsh-infinite-gen-5'
@@ -184,8 +187,17 @@ try {
 foreach ($record in $records) {
     # Once committed, cleanup cannot roll back the new plugin or erase its backup.
     try {
-        if ($record.OldEntry -and (Get-Item -LiteralPath $record.Saved -Force).LinkType -eq 'Junction') { [IO.Directory]::Delete($record.Saved) }
-    } catch { Write-Warning "旧 Junction 保留供手动清理: $($record.Saved)" }
+        $oldEntry = if ($record.OldEntry) { Get-Item -LiteralPath $record.Saved -Force -ErrorAction SilentlyContinue } else { $null }
+        if ($oldEntry -and $oldEntry.LinkType -in @('Junction', 'SymbolicLink')) {
+            # plugin_manager/pnpm may have installed a directory symlink
+            # rather than the Junction used by older IG5 installers.
+            # Delete only the link itself, never its target tree.
+            $savedIo = ConvertTo-IG5IOPath $record.Saved
+            $attributes = [IO.File]::GetAttributes($savedIo)
+            if ($attributes -band [IO.FileAttributes]::Directory) { [IO.Directory]::Delete($savedIo, $false) }
+            else { [IO.File]::Delete($savedIo) }
+        }
+    } catch { Write-Warning "旧入口链接保留供手动清理: $($record.Saved)" }
 }
 Write-Host "`n[OK] 无限五代（IG5）已安装：$destDir" -ForegroundColor Green
 Write-Host '完整 Ghidra / x64dbg 能力随插件就位；无需运行 setup 脚本或修改系统 PATH。'

@@ -90,6 +90,8 @@ const copied = new Set();
 let hostDesktopPkg;
 let hostBootPkg;
 let hasNativeExec;
+let hasNativeReg;
+let hasSessionData;
 
 const basePkgList = [
   '@deepseek-ai/cordis',
@@ -105,6 +107,8 @@ if (insideElectronHost) {
   hostDesktopPkg = JSON.parse(fs.readFileSync(path.join(asarPath, 'package.json'), 'utf8'));
   hostBootPkg = JSON.parse(fs.readFileSync(path.join(asarPath, 'dsh', 'node_modules', '@deepseek-ai', 'dsh-app-boot', 'package.json'), 'utf8'));
   hasNativeExec = fs.existsSync(path.join(asarPath, 'dsh', 'node_modules', '@deepseek-ai', 'dsh-tool-executor-native', 'package.json'));
+  hasNativeReg = fs.existsSync(path.join(asarPath, 'dsh', 'node_modules', '@deepseek-ai', 'dsh-tool-registry-native', 'package.json'));
+  hasSessionData = fs.existsSync(path.join(asarPath, 'dsh', 'node_modules', '@deepseek-ai', 'dsh-session-data', 'package.json'));
 } else {
   const fd = fs.openSync(asarPath, 'r');
   const hdr8 = Buffer.alloc(8);
@@ -126,6 +130,8 @@ if (insideElectronHost) {
   hostDesktopPkg = JSON.parse(readAsar('package.json').toString('utf8'));
   hostBootPkg = JSON.parse(readAsar('dsh/node_modules/@deepseek-ai/dsh-app-boot/package.json').toString('utf8'));
   hasNativeExec = Boolean(entry('dsh/node_modules/@deepseek-ai/dsh-tool-executor-native')?.files);
+  hasNativeReg = Boolean(entry('dsh/node_modules/@deepseek-ai/dsh-tool-registry-native')?.files);
+  hasSessionData = Boolean(entry('dsh/node_modules/@deepseek-ai/dsh-session-data')?.files);
 
   function copyPkg(pkgName) {
     if (copied.has(pkgName) || natives.has(pkgName) || pkgName.startsWith('node:')) return;
@@ -159,7 +165,12 @@ if (insideElectronHost) {
   }
 
   try {
-    for (const p of [...basePkgList, ...(hasNativeExec ? ['@deepseek-ai/dsh-tool-executor-native'] : [])]) {
+    for (const p of [
+      ...basePkgList,
+      ...(hasSessionData ? ['@deepseek-ai/dsh-session-data'] : []),
+      ...(hasNativeExec ? ['@deepseek-ai/dsh-tool-executor-native'] : []),
+      ...(hasNativeReg ? ['@deepseek-ai/dsh-tool-registry-native'] : []),
+    ]) {
       copyPkg(p);
     }
   } finally {
@@ -184,11 +195,16 @@ const [
   { default: Commands },
   { default: Skills },
   { default: Projections },
+  sessionDataMod,
   nativeExecMod,
+  nativeRegMod,
 ] = await Promise.all([
   ...basePkgList.slice(0, 7).map(loadExtractedOrAsarPkg),
+  hasSessionData ? loadExtractedOrAsarPkg('@deepseek-ai/dsh-session-data') : Promise.resolve(null),
   hasNativeExec ? loadExtractedOrAsarPkg('@deepseek-ai/dsh-tool-executor-native') : Promise.resolve(null),
+  hasNativeReg ? loadExtractedOrAsarPkg('@deepseek-ai/dsh-tool-registry-native') : Promise.resolve(null),
 ]);
+const usesBatchExec = hasNativeExec || hasNativeReg;
 
 let ctx;
 let bodyExecutions = 0;
@@ -205,12 +221,14 @@ try {
     async request() { return 'allowed-once'; }
   }
   await ctx.plugin(AutoApprove);
+  if (sessionDataMod?.SessionDataService) await ctx.plugin(sessionDataMod.SessionDataService);
+  await ctx.plugin(Projections);
   await ctx.plugin(SystemPrompt, {});
   await ctx.plugin(ToolsService);
   if (nativeExecMod) await ctx.plugin(nativeExecMod);
+  if (nativeRegMod) await ctx.plugin(nativeRegMod);
   await ctx.plugin(Commands);
   await ctx.plugin(Skills, {});
-  await ctx.plugin(Projections);
 
   let sessionStoreService = null;
   if (insideElectronHost) {
@@ -369,7 +387,7 @@ try {
   let seq = 0;
   async function execCall(name, args = {}) {
     const id = `sent-${++seq}`;
-    const res = hasNativeExec
+    const res = usesBatchExec
       ? (await ctx.tools.execute({ calls: [{ id, name, arguments: JSON.stringify(args) }], agent, signal: new AbortController().signal })).results[0].result
       : await ctx.tools.execute({ name, arguments: args, agent, signal: new AbortController().signal, callId: id });
     allResultTexts.push(JSON.stringify(res));

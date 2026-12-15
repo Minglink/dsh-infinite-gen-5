@@ -1,6 +1,6 @@
 (() => {
   try {
-    /* 无限五代 (dsh-infinite-gen-5) v1.6.0 一核四端全自动 Pro RE IDE 逆向工程工作台
+    /* 无限五代 (dsh-infinite-gen-5) v1.6.1 一核四端全自动 Pro RE IDE 逆向工程工作台
        视觉系统深度对齐专业逆向 IDE（IDA / Binary Ninja / ImHex）与多宿主原生主题（DSH / Antigravity / MCP）：
        - 全量采用自适应 CSS 变量 tokens (--dsw-alias-*, --ds-*, tabular-nums) + 赛博网格 CFG 拓扑画布
        - Pro 卡片容器 (.ig5-card)、顶边高亮统计磁贴 (.ig5-stat)、霓虹胶囊导航栏 (.ig5-kinds / .ig5-gran-btn)
@@ -16,12 +16,13 @@
         var react = require("react");
         var el = react.createElement;
 
-        var inject = ["slots"];
+        var inject = ["slots", "uiConversation"];
         var PLUGIN_ID = "dsh-infinite-gen-5";
         var PANEL_ID = "ig5-workbench-panel";
-        var VERSION = "1.6.0";
+        var VERSION = "1.6.1";
         var PROJECT_URL = "https://github.com/Minglink/dsh-infinite-gen-5";
         var WORKBENCH_TAB_LABEL = "IG5 逆向工作台";
+        var IG5_FOCUS_KIND = "ig5";
 
         /* ── 诊断回路 ── */
         var DIAG = [];
@@ -959,12 +960,18 @@
         function engineName(engine) { return engine === "ghidra" ? "Ghidra" : engine === "x64dbg" ? "x64dbg" : engine === "xdec" ? "xdec" : "Reverse"; }
         function sessionIdentity(session) { return JSON.stringify([session.key || "", session.target || "", session.engine || "reverse"]); }
         function parseWorkbenchFocus(value) {
-          if (typeof value !== "string" || value.length > 8192) return null;
-          try {
-            var focus = JSON.parse(value);
-            if (focus.v !== 1 || ["reverse", "ghidra", "xdec"].indexOf(focus.engine) === -1 || typeof focus.target !== "string" || !focus.target || typeof focus.ea !== "string" || !/^0x[0-9a-f]{1,16}$/i.test(focus.ea)) return null;
-            return { v: 1, engine: focus.engine, target: focus.target, ea: "0x" + BigInt(focus.ea).toString(16), name: typeof focus.name === "string" ? focus.name : "", artifactId: typeof focus.artifactId === "string" ? focus.artifactId : null, projectId: typeof focus.projectId === "string" ? focus.projectId : null };
-          } catch (e) { return null; }
+          var focus = value;
+          if (typeof value === "string") {
+            if (value.length > 8192) return null;
+            try { focus = JSON.parse(value); } catch (e) { return null; }
+          }
+          if (!focus || typeof focus !== "object" || Array.isArray(focus)) return null;
+          if (focus.kind !== undefined && focus.kind !== IG5_FOCUS_KIND) return null;
+          if (focus.v !== 1 || ["reverse", "ghidra", "xdec"].indexOf(focus.engine) === -1 || typeof focus.target !== "string" || !focus.target || typeof focus.ea !== "string" || !/^0x[0-9a-f]{1,16}$/i.test(focus.ea)) return null;
+          return { v: 1, engine: focus.engine, target: focus.target, ea: "0x" + BigInt(focus.ea).toString(16), name: typeof focus.name === "string" ? focus.name : "", artifactId: typeof focus.artifactId === "string" ? focus.artifactId : null, projectId: typeof focus.projectId === "string" ? focus.projectId : null };
+        }
+        function isOpenOnlyFocus(value) {
+          return !!(value && typeof value === "object" && value.kind === IG5_FOCUS_KIND && value.open === true);
         }
         // Normalize the actual worker contracts once, before rendering. Keep
         // provenance and native fields intact; rows is a workbench-only alias.
@@ -1917,7 +1924,7 @@
             var request = Object.assign({ v: 1, target: selectedTarget, engine: engine, projectId: currentSession && currentSession.projectId, artifactId: currentSession && currentSession.artifactId }, location);
             var parsed = parseWorkbenchFocus(JSON.stringify(request));
             if (!parsed) { setFocusNotice("该位置缺少明确的静态地址，无法导航。"); return; }
-            if (typeof props.openView === "function") props.openView("ig5", JSON.stringify(parsed));
+            if (typeof props.openView === "function") props.openView("ig5", Object.assign({ kind: IG5_FOCUS_KIND }, parsed));
             else acceptFocus(parsed);
           }
           react.useEffect(function () {
@@ -1925,7 +1932,7 @@
             if (!request || request.view !== "ig5" || !feed) return;
             var parsed = parseWorkbenchFocus(request.focus);
             if (parsed) acceptFocus(parsed);
-            else if (request.focus) setFocusNotice("无法识别地址导航请求；仅接受带引擎与样本的静态 VA。");
+            else if (request.focus && !isOpenOnlyFocus(request.focus)) setFocusNotice("无法识别地址导航请求；仅接受带引擎与样本的静态 VA。");
             if (typeof props.completeViewRequest === "function") props.completeViewRequest();
           }, [props.viewRequest && props.viewRequest.focus, !!feed]);
 
@@ -4456,7 +4463,7 @@
               {
                 className: "ig5-badge",
                 title: "点击打开「IG5 逆向工作台」",
-                onClick: function () { if (typeof props.openView === "function") props.openView("ig5", ""); else activateTopTab(WORKBENCH_TAB_LABEL); }
+                onClick: function () { if (typeof props.openView === "function") props.openView("ig5", { kind: IG5_FOCUS_KIND, open: true }); else activateTopTab(WORKBENCH_TAB_LABEL); }
               },
               el("span", {
                 className: "ig5-dot " + (running ? "ig5-pulse" : ""),
@@ -4467,9 +4474,32 @@
           );
         }
 
+        /* ── DSH 0.3 Conversation View 焦点目标（只承载静态地址导航，不参与对话聚合） ── */
+        var IG5_EMPTY_VIEW = Object.freeze({});
+        function registerIg5ConversationView(ctx) {
+          var conversation = ctx && ctx.uiConversation;
+          if (!conversation || !conversation.views || typeof conversation.views.register !== "function") return;
+          try {
+            conversation.views.register({
+              target: "ig5",
+              accepts: [IG5_FOCUS_KIND],
+              create: function () {
+                return {
+                  empty: IG5_EMPTY_VIEW,
+                  replace: function () { return IG5_EMPTY_VIEW; },
+                  apply: function () { return IG5_EMPTY_VIEW; },
+                };
+              },
+            });
+          } catch (e) {
+            diag("view-target-register-error", e && e.message);
+          }
+        }
+
         /* ── 插件生命周期挂载 ── */
         function apply(ctx) {
           diag("apply-start", "version " + VERSION);
+          registerIg5ConversationView(ctx);
 
           try {
             ctx.slots.inject("conversation.input.dock", function () {

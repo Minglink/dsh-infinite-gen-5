@@ -472,7 +472,7 @@ export async function createIg5McpHost({
 
     return {
       plugin: 'dsh-infinite-gen-5',
-      version: profile?.version || '1.5.0',
+      version: profile?.version || '1.6.1',
       toolset: profile?.toolset || 'core',
       activeToolCount: tools.size,
       approvalPolicy,

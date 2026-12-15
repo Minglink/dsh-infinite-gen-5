@@ -1,8 +1,8 @@
-# DeepSeek Harness & Multi-Host Plugin — 无限五代 / dsh-infinite-gen-5（v1.6.0）
+# DeepSeek Harness & Multi-Host Plugin — 无限五代 / dsh-infinite-gen-5（v1.6.1）
 
 统一 Reverse / Ghidra / 内置 xdec 静态分析、x64dbg 无头调试、Unipacker+Scylla 智能脱壳、HTTP/HTTPS 采集与离线数据分析工作台。完整目录为 44 个工具（含 14 个默认免审批全自动修改/动态执行入口，自动记入审计流水）、默认全自动无限调用额度与八个原生技能。调查恢复按现有会话范围提供静态、无目标执行上下文；workspace 会更新任务存储，recovery 会写报告；工具说明、会话流卡片与技能保留各自职责。
 
-当前 1.6.0 的一核四端跨宿主 MCP 架构与五大能力支柱说明见 [1.6.0 版本说明](docs/RELEASE_1.6.0.md)；历史 1.4.0/1.3.0 边界见 [1.4.0 版本说明](docs/RELEASE_1.4.0.md) 与 [1.3.0 版本说明](docs/RELEASE_1.3.0.md)。上文“静态”不表示所有操作只读。
+当前 1.6.1 在 1.6.0 基础上补齐 DeepSeek Harness `0.3.0-rc.2` 兼容适配与安装器修复；一核四端跨宿主 MCP 架构与五大能力支柱说明见 [1.6.0 版本说明](docs/RELEASE_1.6.0.md)；历史 1.4.0/1.3.0 边界见 [1.4.0 版本说明](docs/RELEASE_1.4.0.md) 与 [1.3.0 版本说明](docs/RELEASE_1.3.0.md)。上文“静态”不表示所有操作只读。
 
 ## 接入架构
 
@@ -36,7 +36,7 @@ Core 8 为 `doctor/open/status/funcs/strings/decompile/close/profile`（均带 `
 
 ## DSH 版本与输出契约
 
-本轮实际 SDK 验证对象为安装包内的 `@deepseek-ai/dsh-app-boot` **`0.2.1-alpha.1`**，桌面外壳版本也为 `0.2.1-alpha.1`。用户或分发页的“0.2.1 re1”称呼不能替代 runtime 包版本。`package.json` 声明可选宿主 peer `@deepseek-ai/dsh: >=0.2.0-rc.1 <0.3.0-0`；实际 app-boot 兼容判断使用 `includePrerelease: true`，接受范围内的 0.2 预发布版并排除 0.3 的预发布版。版本范围核验与某一安装包的服务实测是两种证据，完整说明见 [DSH_COMPATIBILITY](docs/DSH_COMPATIBILITY.md)。
+**当前适配（2026-12-15）**：本包面向 **DeepSeek Harness `0.3.0-rc.2`**，`engines.dsh` 与可选宿主 peer 均声明 `^0.3.0-rc.2`（`includePrerelease: true` 下接受 `>=0.3.0-rc.2 <0.4.0-0`）。宿主兼容检查以真实 `Runtime.getVersion` 结果为准；下列“已验证范围”保留原 1.6.0 历史验证记录，当前版本的适配变更与增量实测口径见 [DSH_COMPATIBILITY](docs/DSH_COMPATIBILITY.md) 顶部。
 
 `source/json_output.js` 在公开工具输出边界生成严格 JSON：省略可选对象字段的 `undefined`，保留 `null`，拒绝非有限数、负零、BigInt、循环引用、数组空位及非普通 JSON 对象；不把这些值通过隐式 stringify 静默改成另一含义。64 位地址保留字符串。扫描常量样本熵在 Python 生产者处规范为正 `0.0`，无观测字节保留 `None`/JSON `null`。`test_host_sdk.mjs` 另通过实际 DSH 工具 registry 验证 status/profile 输出校验。
 
@@ -140,6 +140,8 @@ Ghidra runtime 包含自身 Ghidra/JDK/Python，x64dbg runtime 包含 x86/x64 de
 所有修改在 `C:\Users\IG5User\Desktop\无限五代\dsh-infinite-gen-5` 源码目录完成，禁止修改运行副本。依次执行全部项目 JS 语法检查、全部 Python 编译检查、`node scripts/test_new_tools.mjs`、Robocopy 镜像同步、重启宿主及本次启动日志核查。完整命令和 npm 回归范围见 [README](README.md#开发验证与同步-sop)。日志是 `~\.dsh\ig5\artifacts\ig5-diag.log`；核对三个端点、审批门和客户端挂载。
 
 ## 已验证范围
+
+- **DSH 0.3.0-rc.2 适配变更（2026-12-15）**：`engines.dsh` 与可选 peer 更新为 `^0.3.0-rc.2`；真实 Agent 发起的 `ig5_open` 保持 DSH 原生 owned background job，浏览器工作台（`isWorkbenchUi`）无模型 turn 改为 IG5 本地作业表跟踪；客户端注册 `ConversationViewDefinition(target="ig5", accepts=["ig5"])` 并使用结构化 `ConversationFocus`；安装器与便携打包模板同步支持 `DSH_HOME`、`IG5_DSH_EXE` / 运行中进程路径记忆、停进程校验及 `SymbolicLink`/`Junction` 清理。来包 `IG5-1.6.0-dsh0.3.0-rc.2.zip` 报告了隔离 `web` profile 下的真实浏览器与 Agent 复验（44 工具、`ig5_crypto`、`ig5dash`、PE 198 函数打开、焦点回传与反编译渲染、scoped Core/Full 切换）；本仓库合入后未重跑桌面 GUI/浏览器人工点击，具体隔离 SDK 与自动化回归结果见 [兼容与证据范围](docs/DSH_COMPATIBILITY.md)。
 
 - **实际 DSH SDK**：本轮已从安装版 `app.asar` 加载 `0.2.1-alpha.1` 的实际 Cordis、tools、skills、commands、projection 与 SlotCore，验证两 agent 的 Core/Full 隔离、七技能加载、命令执行/卸载、status/profile 严格 JSON 校验及 12 个审批工具拒绝无 dispatch。取消、不可用、未知、异常、缺 agent/服务均拒绝或取消；明确一次批准到达无目标的工具体。该验证使用隔离 context 与可控审批服务，不启动桌面 GUI 或原生引擎，也不证明人工审批弹窗已可视验收。本轮下载副本的完整 38 工具原生结果仍以完成后的独立报告为准，见 [兼容与证据范围](docs/DSH_COMPATIBILITY.md)。
 - **Ghidra/集成**：真实 Ghidra-only doctor/open/函数/只读 HTTP/p-code、写入持久化/缓存失效、过期修订拒绝、同修订并发写入与重开数据库修订；同 hash 双引擎独立数据库，changeset 名称/注释/字节、digest/重复/过期拒绝、导出及 Undo 回归通过。真实 notepad interactive 分析约 85 秒、853 函数、无超时，分析后 decompile 子进程数为 0；不是任意样本性能保证。分析预算到期时明确标记 partial，仍可读取已完成结果；没有 BSim 集成或跨引擎语义等价证明。

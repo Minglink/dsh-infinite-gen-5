@@ -1,7 +1,10 @@
 ﻿<# Uninstall only this plugin; preserve projects, runtime state, other plugins and profile backups. #>
 [CmdletBinding()]
-param([string]$DshRoot = (Join-Path $env:USERPROFILE '.dsh'))
+param([string]$DshRoot = '')
 $ErrorActionPreference = 'Stop'
+if ([string]::IsNullOrWhiteSpace($DshRoot)) {
+    $DshRoot = if (-not [string]::IsNullOrWhiteSpace($env:DSH_HOME)) { $env:DSH_HOME } else { Join-Path $env:USERPROFILE '.dsh' }
+}
 . (Join-Path $PSScriptRoot 'scripts\runtime_pack.ps1')
 $pluginName = 'dsh-infinite-gen-5'
 $root = Get-IG5FullPath $DshRoot

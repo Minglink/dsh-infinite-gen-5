@@ -1,6 +1,6 @@
 {
   "name": "dsh-infinite-gen-5",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "description": "无限五代（IG5）：一核四端全自动开源逆向工程工作台（DeepSeek Harness / Claude Code / Google Antigravity / OpenAI Codex / MCP），集成 Ghidra、内置 xdec、x64dbg 无头调试、Unicorn 仿真脱壳、PyInstaller/ASAR 解包与 10 标签 Pro RE IDE 工作台。",
   "keywords": [
     "reverse-engineering",
@@ -225,7 +225,7 @@
   "dsh": {
     "id": "dsh-infinite-gen-5",
     "name": "无限五代",
-    "version": "1.6.0",
+    "version": "1.6.1",
     "repo": "Minglink/dsh-infinite-gen-5",
     "permissions": "子进程(python worker)、文件写(artifacts)、会话投影、客户端侧栏 tab、全自动逆向修改/调试与显式范围的本地代理",
     "bundle": {
@@ -237,10 +237,10 @@
     }
   },
   "engines": {
-    "dsh": ">=0.2.0-rc.1 <0.3.0-0"
+    "dsh": "^0.3.0-rc.2"
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh": ">=0.2.0-rc.1 <0.3.0-0"
+    "@deepseek-ai/dsh": "^0.3.0-rc.2"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/dsh": {

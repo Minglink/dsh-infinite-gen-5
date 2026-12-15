@@ -71,7 +71,7 @@ try {
     $instructions = @'
 IG5 SELF-CONTAINED PORTABLE PACKAGE
 
-Requires Windows x64 and an installed DeepSeek Harness (>= 0.2.0-rc.1, tested on 0.2.2-rc.x).
+Requires Windows x64 and an installed DeepSeek Harness (>= 0.3.0-rc.2 < 0.4.0, tested on 0.3.0-rc.2).
 The plugin contains complete Ghidra/Java/Python and x64dbg/Python runtimes.
 Keep plugin/runtimes intact; no downloads, setup scripts or system PATH changes are required.
 
@@ -81,6 +81,22 @@ One-click Install (Recommended):
 Or install from PowerShell:
   & .\plugin\install.ps1
 Then restart DeepSeek Harness and call ig5_doctor.
+
+Compatibility adaptation (2026-12-15): this package targets DSH 0.3.0-rc.2.
+It uses live-Agent ownership for native background jobs, a local job tracker
+for browser-workbench actions (which have no model turn), and the typed
+ConversationFocus/ConversationViewDefinition API for in-session navigation.
+Installer fixes (2026-12-15): install.bat and uninstall.bat remember the
+running DSH executable path (including portable/custom locations), restart it
+after success (or after failure/uninstall when it was stopped by the script),
+and verify DSH stopped before invoking install.ps1/uninstall.ps1.
+install.ps1 now also cleans up old plugin_manager/pnpm SymbolicLink entries.
+Paths are resolved at runtime: DSH_HOME (or -DshRoot) selects the DSH home;
+IG5_DSH_EXE or DSH_NODE_EXECUTABLE can select the DSH executable, otherwise
+the running process path is captured (falling back to the standard per-user
+LocalAppData install path only when DSH_HOME is unset). No machine-specific
+drive or folder is hardcoded; the per-user .dsh path is only a fallback when
+DSH_HOME is unset.
 
 Reverse is the default bundled analysis lane (reverseProvider=bundled, provider=ghidra).
 44 public tools include independent HTTP/HTTPS capture and multi-process observation; no Burp program is required.
@@ -92,52 +108,122 @@ User projects, sessions, downloads and build caches are excluded.
     [IO.File]::WriteAllText((Join-Path $stage 'INSTALL.txt'), $instructions, [Text.UTF8Encoding]::new($false))
     $installBat = @(
         '@echo off',
-        'setlocal',
+        'setlocal EnableExtensions',
         'echo.',
         'echo ========================================================',
         'echo   Infinite Gen 5 (IG5) - DeepSeek Harness Plugin Setup',
-        'echo   Supported DSH: >=0.2.0-rc.1 ^<0.3.0-0 (verified: v0.2.2-rc.5)',
-        'echo   Full install takes ~5-10 minutes. Please wait until complete.',
+        'echo   Supported DSH: ^>=0.3.0-rc.2 ^<0.4.0-0 (verified: v0.3.0-rc.2)',
+        'echo   Full install takes ~1-3 minutes. Please wait until complete.',
         'echo ========================================================',
         'echo.',
-        'if not exist "%USERPROFILE%\.dsh\profiles" (',
-        '  echo [!] "%USERPROFILE%\.dsh\profiles" not found.',
+        'rem Resolve the DSH home at runtime: explicit DSH_HOME wins, otherwise use the standard per-user fallback.',
+        'set "IG5_DSH_ROOT=%DSH_HOME%"',
+        'if not defined IG5_DSH_ROOT set "IG5_DSH_ROOT=%USERPROFILE%\.dsh"',
+        'if not exist "%IG5_DSH_ROOT%\profiles" (',
+        '  echo [!] "%IG5_DSH_ROOT%\profiles" not found.',
         '  echo     Please install and launch DeepSeek Harness once, then close it and re-run install.bat.',
         '  if not defined IG5_NO_PAUSE pause',
         '  exit /b 1',
         ')',
+        '',
+        'rem Remember the executable path before stopping DSH. An explicit IG5_DSH_EXE',
+        'rem wins, otherwise the live process path, then DSH_NODE_EXECUTABLE, then the',
+        'rem standard per-user LocalAppData install path (only when DSH_HOME is unset).',
+        'set "IG5_LAUNCH_FILE=%TEMP%\ig5-dsh-launch-%RANDOM%-%RANDOM%.txt"',
+        'if not defined IG5_DSH_EXE powershell -NoProfile -ExecutionPolicy Bypass -Command "$p = Get-Process -Name ''DeepSeek Harness'' -ErrorAction SilentlyContinue | Where-Object { $_.Path } | Select-Object -First 1; if ($null -ne $p) { [IO.File]::WriteAllText($env:IG5_LAUNCH_FILE, $p.Path, [Text.UTF8Encoding]::new($false)) }" >nul 2>&1',
+        'if exist "%IG5_LAUNCH_FILE%" (',
+        '  for /f "usebackq delims=" %%I in ("%IG5_LAUNCH_FILE%") do if not defined IG5_DSH_EXE set "IG5_DSH_EXE=%%I"',
+        '  del /q "%IG5_LAUNCH_FILE%" >nul 2>&1',
+        ')',
+        'if not defined IG5_DSH_EXE if defined DSH_NODE_EXECUTABLE if exist "%DSH_NODE_EXECUTABLE%" set "IG5_DSH_EXE=%DSH_NODE_EXECUTABLE%"',
+        'if not defined IG5_DSH_EXE if not defined DSH_HOME if exist "%LOCALAPPDATA%\Programs\DeepSeek Harness\DeepSeek Harness.exe" set "IG5_DSH_EXE=%LOCALAPPDATA%\Programs\DeepSeek Harness\DeepSeek Harness.exe"',
+        '',
+        'set "IG5_WAS_RUNNING="',
         'tasklist /FI "IMAGENAME eq DeepSeek Harness.exe" 2>nul | find /I "DeepSeek Harness.exe" >nul',
-        'if "%ERRORLEVEL%"=="0" (',
+        'if not errorlevel 1 (',
+        '  set "IG5_WAS_RUNNING=1"',
         '  echo [*] Stopping running DeepSeek Harness.exe...',
         '  taskkill /IM "DeepSeek Harness.exe" /F >nul 2>&1',
         '  timeout /t 2 /nobreak >nul',
+        '  tasklist /FI "IMAGENAME eq DeepSeek Harness.exe" 2>nul | find /I "DeepSeek Harness.exe" >nul',
+        '  if not errorlevel 1 (',
+        '    echo [X] DeepSeek Harness is still running. Close it manually and retry.',
+        '    if not defined IG5_NO_PAUSE pause',
+        '    exit /b 1',
+        '  )',
         ')',
-        'powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0plugin\install.ps1"',
-        'if errorlevel 1 (',
-        '  echo.',
-        '  echo [X] Installation failed. Please review the error above.',
-        '  if not defined IG5_NO_PAUSE pause',
-        '  exit /b 1',
-        ')',
+        'powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0plugin\install.ps1" -DshRoot "%IG5_DSH_ROOT%"',
+        'if errorlevel 1 goto :install_failed',
         'echo.',
-        'if exist "%LOCALAPPDATA%\Programs\DeepSeek Harness\DeepSeek Harness.exe" (',
-        '  echo [*] Launching DeepSeek Harness...',
-        '  start "" "%LOCALAPPDATA%\Programs\DeepSeek Harness\DeepSeek Harness.exe"',
-        ')',
+        'call :launch_dsh',
         'echo [OK] Setup complete! Call ig5_doctor inside DeepSeek Harness to verify.',
-        'if not defined IG5_NO_PAUSE pause'
+        'if not defined IG5_NO_PAUSE pause',
+        'exit /b 0',
+        '',
+        ':install_failed',
+        'echo.',
+        'echo [X] Installation failed. Please review the error above.',
+        'if defined IG5_WAS_RUNNING call :launch_dsh',
+        'if not defined IG5_NO_PAUSE pause',
+        'exit /b 1',
+        '',
+        ':launch_dsh',
+        'if not defined IG5_DSH_EXE goto :launch_missing',
+        'if not exist "%IG5_DSH_EXE%" goto :launch_missing',
+        'echo [*] Launching DeepSeek Harness from "%IG5_DSH_EXE%"...',
+        'start "" "%IG5_DSH_EXE%"',
+        'exit /b 0',
+        ':launch_missing',
+        'echo [!] Could not locate the DeepSeek Harness executable. Start it manually.',
+        'exit /b 0'
     ) -join "`r`n"
     [IO.File]::WriteAllText((Join-Path $stage 'install.bat'), ($installBat + "`r`n"), [Text.UTF8Encoding]::new($false))
     $uninstallBat = @(
         '@echo off',
-        'setlocal',
+        'setlocal EnableExtensions',
+        'rem Resolve paths at runtime; an explicit IG5_DSH_EXE/DSH_HOME or DSH_NODE_EXECUTABLE wins.',
+        'set "IG5_DSH_ROOT=%DSH_HOME%"',
+        'if not defined IG5_DSH_ROOT set "IG5_DSH_ROOT=%USERPROFILE%\.dsh"',
+        'set "IG5_LAUNCH_FILE=%TEMP%\ig5-uninstall-launch-%RANDOM%-%RANDOM%.txt"',
+        'if not defined IG5_DSH_EXE powershell -NoProfile -ExecutionPolicy Bypass -Command "$p = Get-Process -Name ''DeepSeek Harness'' -ErrorAction SilentlyContinue | Where-Object { $_.Path } | Select-Object -First 1; if ($null -ne $p) { [IO.File]::WriteAllText($env:IG5_LAUNCH_FILE, $p.Path, [Text.UTF8Encoding]::new($false)) }" >nul 2>&1',
+        'if exist "%IG5_LAUNCH_FILE%" (',
+        '  for /f "usebackq delims=" %%I in ("%IG5_LAUNCH_FILE%") do if not defined IG5_DSH_EXE set "IG5_DSH_EXE=%%I"',
+        '  del /q "%IG5_LAUNCH_FILE%" >nul 2>&1',
+        ')',
+        'if not defined IG5_DSH_EXE if defined DSH_NODE_EXECUTABLE if exist "%DSH_NODE_EXECUTABLE%" set "IG5_DSH_EXE=%DSH_NODE_EXECUTABLE%"',
+        'if not defined IG5_DSH_EXE if not defined DSH_HOME if exist "%LOCALAPPDATA%\Programs\DeepSeek Harness\DeepSeek Harness.exe" set "IG5_DSH_EXE=%LOCALAPPDATA%\Programs\DeepSeek Harness\DeepSeek Harness.exe"',
+        'set "IG5_WAS_RUNNING="',
         'tasklist /FI "IMAGENAME eq DeepSeek Harness.exe" 2>nul | find /I "DeepSeek Harness.exe" >nul',
-        'if "%ERRORLEVEL%"=="0" (',
+        'if not errorlevel 1 (',
+        '  set "IG5_WAS_RUNNING=1"',
         '  taskkill /IM "DeepSeek Harness.exe" /F >nul 2>&1',
         '  timeout /t 2 /nobreak >nul',
+        '  tasklist /FI "IMAGENAME eq DeepSeek Harness.exe" 2>nul | find /I "DeepSeek Harness.exe" >nul',
+        '  if not errorlevel 1 (',
+        '    echo [X] DeepSeek Harness is still running. Close it manually and retry.',
+        '    if not defined IG5_NO_PAUSE pause',
+        '    exit /b 1',
+        '  )',
         ')',
-        'powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0plugin\uninstall.ps1"',
-        'if not defined IG5_NO_PAUSE pause'
+        'powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0plugin\uninstall.ps1" -DshRoot "%IG5_DSH_ROOT%"',
+        'set "IG5_UNINSTALL_RC=%ERRORLEVEL%"',
+        'if defined IG5_WAS_RUNNING call :launch_dsh',
+        'if not "%IG5_UNINSTALL_RC%"=="0" (',
+        '  if not defined IG5_NO_PAUSE pause',
+        '  exit /b %IG5_UNINSTALL_RC%',
+        ')',
+        'if not defined IG5_NO_PAUSE pause',
+        'exit /b 0',
+        '',
+        ':launch_dsh',
+        'if not defined IG5_DSH_EXE goto :launch_missing',
+        'if not exist "%IG5_DSH_EXE%" goto :launch_missing',
+        'echo [*] Launching DeepSeek Harness from "%IG5_DSH_EXE%"...',
+        'start "" "%IG5_DSH_EXE%"',
+        'exit /b 0',
+        ':launch_missing',
+        'echo [!] Could not locate the DeepSeek Harness executable. Start it manually.',
+        'exit /b 0'
     ) -join "`r`n"
     [IO.File]::WriteAllText((Join-Path $stage 'uninstall.bat'), ($uninstallBat + "`r`n"), [Text.UTF8Encoding]::new($false))
     $records = @(Get-IG5PackFiles $stage | Sort-Object FullName | ForEach-Object {

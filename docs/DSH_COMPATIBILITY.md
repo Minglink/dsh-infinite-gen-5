@@ -1,5 +1,9 @@
 # DSH 宿主兼容与验收范围
 
+> **当前适配（2026-12-15，DSH `0.3.0-rc.2`）**：`package.json` 的 `engines.dsh` 与可选 `peerDependencies["@deepseek-ai/dsh"]` 已更新为 `^0.3.0-rc.2`。真实 Agent 发起的后台 `ig5_open` 保持由 live Agent 持有；浏览器工作台的 `ig5_open`（无模型 turn、无 scoped job controller，且 DSH 0.3 `dsh-jobs-local` 拒绝伪造的静态 `owner`）改由 IG5 本地作业表跟踪异步执行；客户端 `client.js` 新增 `uiConversation` 依赖与 `ConversationViewDefinition(target="ig5", accepts=["ig5"])`，并将导航与徽标打开改为结构化 `ConversationFocus` 对象（同时保留对字符串焦点的解析兼容）；安装/卸载脚本（`install.ps1`、`uninstall.ps1`、`scripts/install_multihost.ps1` 及 `scripts/package_portable.ps1` 生成的 `install.bat` / `uninstall.bat` / `INSTALL.txt`）支持运行时解析 `DSH_HOME` / `IG5_DSH_EXE` / `DSH_NODE_EXECUTABLE` 与运行中进程路径、校验进程已停止后再执行，并清理旧 `plugin_manager/pnpm` 留下的 `SymbolicLink`（含 `Junction` 与悬空链接）。
+> - 来包 `IG5-1.6.0-dsh0.3.0-rc.2.zip` 随附说明报告：在隔离 `web` profile 中使用真实 DSH `0.3.0-rc.2` 加载时，全部 44 个 `ig5_*` 工具进入真实 Agent 模型工具表，scoped Core/Full 切换与 `ig5dash` 投影工作，`ig5_crypto` 经真实 Agent 工具流水线返回，真实浏览器实测徽标/侧栏入口、PE 静态打开（198 函数）、函数行点击后焦点回传与反编译渲染通过且无控制台/页面错误。
+> - 本仓库源码回合并补齐后，以本轮实际执行的 `test_host_sdk.mjs`（对照本机 `0.3.0-rc.2` `app.asar.bak`）、`test_client.mjs`、`test_install_package.ps1` 与门禁套件结果为准；未单独复验的路径仍以历史记录和其范围为准。
+>
 > **v1.4.0 更新（2026-11-20）**：`package.json` 已同时声明 `engines.dsh: ">=0.2.0-rc.1 <0.3.0-0"` 与 `peerDependencies["@deepseek-ai/dsh"]`，并已在桌面端官方最新版本 **DeepSeek Harness `v0.2.2-rc.5`** 上实测通过 `install.bat` 一键安装（完整安装约 5–10 分钟）、`4,718` 文件 SHA-256 校验与原生 PE 静态 + `x64dbg` 动态闭环；Full 工具面现为 **44 个工具（含 14 个审批门 `ig5_app_observe`）**。下文保留历史 1.0.0 时期基线记录供追溯。
 
 记录日期：2026-10-10。IG5 版本保持 1.0.0。本轮默认 Reverse 使用随包内核，源码副本的实际宿主 SDK 与全部 38 个公开工具验收已通过，无需本机商业引擎。发行附件的下载、安装与功能复验以对应 Release 的验收报告为准；不能把源码结果替代下载副本结果。

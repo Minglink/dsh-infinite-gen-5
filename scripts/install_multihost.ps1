@@ -182,7 +182,7 @@ function Install-IG5Claude {
 }
 
 function Install-IG5Dsh {
-    $TargetDsh = if ($DshRoot) { $DshRoot } else { Join-Path $HOME '.dsh' }
+    $TargetDsh = if (-not [string]::IsNullOrWhiteSpace($DshRoot)) { $DshRoot } elseif (-not [string]::IsNullOrWhiteSpace($env:DSH_HOME)) { $env:DSH_HOME } else { Join-Path $HOME '.dsh' }
     $DshPluginDir = Join-Path $TargetDsh 'plugins\dsh-infinite-gen-5'
     if (-not (Test-Path -LiteralPath $DshPluginDir)) {
         Write-Host "[SKIP] DeepSeek Harness plugin directory not found at $DshPluginDir (run install.ps1 for initial full DSH runtime setup)"

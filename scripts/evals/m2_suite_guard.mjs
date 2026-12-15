@@ -254,7 +254,7 @@ export function apply(ctx, config) {
     if (!agent?.ctx?.tools?.restrict || restrictedAgents.has(agent)) return;
     restrictedAgents.add(agent);
     try {
-      const globalSchemas = ctx.tools?.schemas?.() || [];
+      const globalSchemas = ctx.tools?.schemas?.() ?? ctx.tools?.getAll?.() ?? [];
       const globalNames = new Set(globalSchemas.map((s) => s.name));
       const denyList = effectiveBlockedEvalTools.filter((n) => globalNames.has(n));
       if (denyList.length > 0) {

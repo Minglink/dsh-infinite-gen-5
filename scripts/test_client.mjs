@@ -563,6 +563,10 @@ test('same target in different engines has a distinct selection and explicit dra
   const draft = ui.buildStructDraft('C:/a.exe', 'struct A { int x; };', 'ghidra');
   assert.equal(JSON.parse(draft.slice(draft.indexOf('{'))).engine, 'ghidra');
   assert.equal(ui.parseWorkbenchFocus(JSON.stringify({ v: 1, target: 'a.exe', engine: 'ghidra', ea: '0xfffff80000000001' })).ea, '0xfffff80000000001');
+  assert.equal(ui.parseWorkbenchFocus({ kind: 'ig5', v: 1, target: 'a.exe', engine: 'ghidra', ea: '0x1000' }).ea, '0x1000');
+  assert.equal(ui.parseWorkbenchFocus({ kind: 'other', v: 1, target: 'a.exe', engine: 'ghidra', ea: '0x1000' }), null);
+  assert.equal(ui.parseWorkbenchFocus(null), null);
+  assert.equal(ui.parseWorkbenchFocus([]), null);
   assert.equal(ui.parseWorkbenchFocus(JSON.stringify({ v: 1, target: 'a.exe', engine: 'x64dbg', ea: '0x1' })), null);
   assert.equal(ui.parseWorkbenchFocus(JSON.stringify({ v: 1, target: 'a.exe', engine: 'reverse', ea: 9007199254740992 })), null);
 });
@@ -596,15 +600,52 @@ test('workbench excludes dynamic sessions and validates native focus artifact id
   assert.equal(overview.props.sessions.length, 2); assert.equal(overview.props.currentSession.engine, 'ghidra');
   assert.equal(nodes(h.tree, node => node.type === ui.FunctionsView)[0].props.focus.ea, '0x1000'); assert.equal(acknowledgements, 1);
   h.render({ ...props, viewRequest: { view: 'ig5', focus: JSON.stringify({ ...focus, artifactId: 'replaced' }) } }); h.render();
-  assert.match(text(h.tree), /身份不匹配/); h.unmount();
+  assert.match(text(h.tree), /身份不匹配/);
+  h.render({ ...props, viewRequest: { view: 'ig5', focus: { kind: 'ig5', open: true } } }); h.render();
+  assert.ok(!text(h.tree).includes('无法识别地址导航请求'));
+  assert.equal(acknowledgements, 3);
+  h.render({ ...props, viewRequest: { view: 'ig5', focus: { kind: 'other' } } }); h.render();
+  assert.match(text(h.tree), /无法识别地址导航请求/);
+  h.unmount();
 });
 
-test('function navigation calls the host openView contract with a target-owned focus', async () => {
+test('function navigation calls the host openView contract with a typed ConversationFocus', async () => {
   request = () => Promise.resolve({ ok: true, json: async () => ({ sessions: [{ key: 'g', target: 'same.exe', engine: 'ghidra', alive: true, artifactId: 'a' }], jobs: [] }) });
   const calls = [], h = harness(ui.Workbench, { openView: (...args) => calls.push(args) }); h.render(); await settle(); h.render();
   nodes(h.tree, node => node.type === ui.FunctionsView)[0].props.onNavigate({ ea: '0x1000', name: 'main' });
   assert.equal(calls.length, 1); assert.equal(calls[0][0], 'ig5');
-  const focus = JSON.parse(calls[0][1]); assert.equal(focus.engine, 'ghidra'); assert.equal(focus.target, 'same.exe'); assert.equal(focus.artifactId, 'a'); h.unmount();
+  const focus = calls[0][1]; assert.equal(typeof focus, 'object'); assert.equal(focus.kind, 'ig5'); assert.equal(focus.v, 1); assert.equal(focus.engine, 'ghidra'); assert.equal(focus.target, 'same.exe'); assert.equal(focus.artifactId, 'a'); assert.equal(focus.ea, '0x1000'); h.unmount();
+});
+
+test('DSH 0.3 client registers ConversationViewDefinition for ig5 focus and badge emits open-only focus', () => {
+  assert.deepEqual([...api.inject], ['slots', 'uiConversation']);
+  const views = [], slotEntries = [];
+  api.apply({
+    uiConversation: { views: { register: def => { views.push(def); return () => {}; } } },
+    slots: {
+      inject: (_name, cb) => cb(),
+      register: (opts, comp) => { slotEntries.push({ opts, comp }); return () => {}; },
+    },
+  });
+  assert.equal(views.length, 1);
+  assert.equal(views[0].target, 'ig5');
+  assert.deepEqual([...views[0].accepts], ['ig5']);
+  const builder = views[0].create();
+  assert.equal(builder.replace(), builder.empty);
+  assert.equal(builder.apply(), builder.empty);
+  const badgeEntry = slotEntries.find(e => e.opts.id === 'ig5-badge');
+  assert.ok(badgeEntry);
+  const opened = [];
+  const badgeEl = badgeEntry.comp({ openView: (...args) => opened.push(args), useProjection: () => ({ calls: 1, errors: 0 }) });
+  const bh = harness(badgeEl.type, badgeEl.props);
+  bh.render();
+  const badgeNode = nodes(bh.tree, n => n.props.className === 'ig5-badge')[0];
+  badgeNode.props.onClick();
+  assert.equal(opened.length, 1);
+  assert.equal(opened[0][0], 'ig5');
+  assert.equal(opened[0][1].kind, 'ig5');
+  assert.equal(opened[0][1].open, true);
+  bh.unmount();
 });
 
 test('static close/reopen between feed polls remounts results even at the same artifact and revision', async () => {

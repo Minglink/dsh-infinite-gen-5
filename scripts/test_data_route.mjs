@@ -336,7 +336,7 @@ const REVISION = await implementationRevision();
 
 // Evaluate the actual tool definitions with a fake child process; doctor must
 // filter the worker result before both execute() and output.render() expose it.
-const toolsStart = source.indexOf('function textRender(');
+const toolsStart = source.indexOf('function formatProgress(');
 const toolsEnd = source.indexOf('// ── ig5dash', toolsStart);
 assert.ok(toolsStart >= 0 && toolsEnd > toolsStart, 'tool definitions must be present');
 const defineIg5Tools = vm.runInNewContext(
@@ -643,7 +643,7 @@ console.log('Data exchange snapshots: ordinary complete evidence, both stdout ba
 // Evaluate the exact public apply() wrapper with the real tool definitions and
 // WorkerManager. Cordis registration is controlled; no approval or engine is
 // bypassed in a running host. JSON serialization only bridges these VM realms.
-function wrappedTools(mgr) {
+function wrappedTools(mgr, services = {}, cfgOverride = {}) {
   let wrapped;
   const apply = vm.runInNewContext(source.slice(source.indexOf('export function apply(')).replace('export function apply(', 'function apply(').replaceAll('import.meta.url', JSON.stringify(new URL('../index.js', import.meta.url).href)) + '\napply;', {
     IMPLEMENTATION_REVISION: REVISION,
@@ -652,14 +652,14 @@ function wrappedTools(mgr) {
     installDelegationControl: () => ({ charge() {} }),
     installAutonomyHost: () => ({ beforePreExecute() {}, dispose() {} }),
     RootInvestigationStore, parseAndStripResearch, RESEARCH_BINDING_SCHEMA, runManagedToolExecution,
-    resolveConfig: () => cfg, WorkerManager: class { constructor() { return mgr; } },
+    resolveConfig: () => ({ ...cfg, ...cfgOverride }), WorkerManager: class { constructor() { return mgr; } },
     installDiagRoute() {}, installJobsRoute() {}, installDataRoute() {}, installActionRoute() {}, installApprovalGate() {},
     defineIg5Tools, IG5_WRITE_TOOLS: WRITE_TOOLS,
     PLUGIN_ID: 'dsh-infinite-gen-5', engineId, publicEngineError,
     jsonToolOutput: value => JSON.parse(JSON.stringify(value)),
     installWorkflow(_ctx, options) { wrapped = options.definitions; return { async dispose() {} }; },
   });
-  apply({ effect(body) { body(); }, get() { return undefined; } }, cfg);
+  apply({ effect(body) { body(); }, get(name) { return services[name]; } }, cfg);
   return wrapped;
 }
 for (const expectedRevision of [undefined, 0]) {
@@ -723,6 +723,71 @@ assert.equal(missingRuntime.sessions.size, 0, 'early spawn failure must be caugh
   assert.equal(r3.status, 200);
   assert.equal(cacheRoute.calls.length, 2, 'bumping dbRevision must fetch fresh worker data');
   assert.equal(r3.body.dbRevision, 1);
+}
+
+// Verify DSH 0.3 ig5_open background job ownership: workbench UI calls bypass jobs.start and track locally in mgr, while live agent calls keep native jobs.start with owner.
+{
+  const startedJobs = [];
+  const tracked = [];
+  const finished = [];
+  const fakeJobs = {
+    start(spec) {
+      startedJobs.push(spec);
+      const id = `native-job-${startedJobs.length}`;
+      spec.run({ id, updateProgress() {}, append() {} });
+      return id;
+    },
+  };
+  let resolveUiOpen;
+  let resolveAgentOpen;
+  const openMgr = {
+    scope: { run(_store, fn) { return fn(); } },
+    checkCancelled() {},
+    get() { return null; },
+    selectedTarget() { return null; },
+    trackJob(id, target, label) { tracked.push({ id, target, label }); },
+    noteProgress() {},
+    finishJob(id, state, detail) { finished.push({ id, state, detail }); },
+    close() {},
+    open(target) {
+      return new Promise((resolve) => {
+        if (target.endsWith('ui-sample.exe')) resolveUiOpen = resolve;
+        else resolveAgentOpen = resolve;
+      });
+    },
+  };
+  const tools = wrappedTools(openMgr, { jobs: fakeJobs }, { backgroundOpen: true });
+  const openTool = tools.find((tool) => tool.name === 'ig5_open');
+  const uiTarget = path.join(os.tmpdir(), `ig5-ui-sample-${Date.now()}-ui-sample.exe`);
+  const agentTarget = path.join(os.tmpdir(), `ig5-agent-sample-${Date.now()}-agent-sample.exe`);
+  fs.writeFileSync(uiTarget, 'MZ');
+  fs.writeFileSync(agentTarget, 'MZ');
+  try {
+    const uiRes = await openTool.execute({ path: uiTarget }, { agent: { id: 'ig5-workbench-ui', sessionId: 'ig5-workbench-ui', isWorkbenchUi: true } });
+    assert.equal(uiRes.kind, 'background');
+    assert.match(uiRes.jobId, /^ig5-open-ui-/);
+    assert.equal(startedJobs.length, 0, 'workbench UI ig5_open must not call jobs.start with a non-live owner');
+    assert.equal(tracked.length, 1);
+    assert.equal(tracked[0].id, uiRes.jobId);
+    resolveUiOpen({ target: uiTarget, n_funcs: 12, bits: 64, elapsedMs: 50, partial: false });
+    await new Promise((r) => setImmediate(r));
+    assert.equal(finished.length, 1);
+    assert.equal(finished[0].id, uiRes.jobId);
+    assert.equal(finished[0].state, 'completed');
+
+    const agentRes = await openTool.execute({ path: agentTarget }, { agent: { id: 'live-agent-1' } });
+    assert.equal(agentRes.kind, 'background');
+    assert.equal(agentRes.jobId, 'native-job-1');
+    assert.equal(startedJobs.length, 1);
+    assert.equal(startedJobs[0].owner, 'live-agent-1');
+    resolveAgentOpen({ target: agentTarget, n_funcs: 5, bits: 64, elapsedMs: 20, partial: false });
+    await new Promise((r) => setImmediate(r));
+    assert.equal(finished.length, 2);
+    assert.equal(finished[1].id, 'native-job-1');
+  } finally {
+    try { fs.unlinkSync(uiTarget); } catch {}
+    try { fs.unlinkSync(agentTarget); } catch {}
+  }
 }
 
 console.log('IG5 data route and metadata: approval isolation, executed engine/target audit attribution, user_only, LRU cache invalidation, inactive sessions, and success/failure Reverse redaction passed.');

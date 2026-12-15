@@ -343,11 +343,13 @@ function Copy-IG5Pack {
 function Test-IG5RuntimeVersion {
     param([string]$AssetVersion, [string]$PluginVersion)
     # 1.1/1.2/1.3 reuse the exact sealed 1.0.0 native engines; 1.4.0+ ships its own
-    # verified headless-slim runtime manifest; 1.5.0 accepts exact 1.5.0, 1.4.0 slim, or 1.0.0 full donor.
+    # verified headless-slim runtime manifest; 1.5.0 accepts exact 1.5.0, 1.4.0 slim, or 1.0.0 full donor;
+    # 1.6.1 is a host/installer compatibility patch and additionally accepts verified 1.0.0, 1.4.0, or 1.6.0 runtimes.
     return (
         $AssetVersion -ceq $PluginVersion -or
         ($PluginVersion -cin @('1.1.0','1.2.0','1.3.0') -and $AssetVersion -ceq '1.0.0') -or
-        ($PluginVersion -ceq '1.5.0' -and $AssetVersion -cin @('1.0.0','1.4.0'))
+        ($PluginVersion -ceq '1.5.0' -and $AssetVersion -cin @('1.0.0','1.4.0')) -or
+        ($PluginVersion -ceq '1.6.1' -and $AssetVersion -cin @('1.0.0','1.4.0','1.6.0'))
     )
 }
 

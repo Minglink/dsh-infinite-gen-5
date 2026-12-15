@@ -404,15 +404,32 @@ async function installedRegistry() {
   }
   let context, controller;
   try {
+    const hasSessionData = Boolean(entry('dsh/node_modules/@deepseek-ai/dsh-session-data')?.files);
+    const hasProjections = Boolean(entry('dsh/node_modules/@deepseek-ai/dsh-session-projection')?.files);
     const hasNativeExecutor = Boolean(entry('dsh/node_modules/@deepseek-ai/dsh-tool-executor-native')?.files);
-    for (const name of ['@deepseek-ai/cordis', '@deepseek-ai/dsh-tools', '@deepseek-ai/dsh-system-prompt', '@deepseek-ai/dsh-scope', ...(hasNativeExecutor ? ['@deepseek-ai/dsh-tool-executor-native'] : [])]) copyPackage(name);
-    const load = name => import(pathToFileURL(path.join(temporary, 'node_modules', name, 'lib', 'index.js')).href);
-    const [{ Context }, { default: Tools }, { default: SystemPrompt }, { createScope }, nativeExecMod] = await Promise.all([
+    const hasNativeRegistry = Boolean(entry('dsh/node_modules/@deepseek-ai/dsh-tool-registry-native')?.files);
+    const usesBatchExecute = hasNativeExecutor || hasNativeRegistry;
+    for (const name of [
       '@deepseek-ai/cordis', '@deepseek-ai/dsh-tools', '@deepseek-ai/dsh-system-prompt', '@deepseek-ai/dsh-scope',
+      ...(hasSessionData ? ['@deepseek-ai/dsh-session-data'] : []),
+      ...(hasProjections ? ['@deepseek-ai/dsh-session-projection'] : []),
       ...(hasNativeExecutor ? ['@deepseek-ai/dsh-tool-executor-native'] : []),
-    ].map(load));
-    context = new Context(); await context.plugin(SystemPrompt, {}); await context.plugin(Tools);
+      ...(hasNativeRegistry ? ['@deepseek-ai/dsh-tool-registry-native'] : []),
+    ]) copyPackage(name);
+    const load = name => import(pathToFileURL(path.join(temporary, 'node_modules', name, 'lib', 'index.js')).href);
+    const [{ Context }, { default: Tools }, { default: SystemPrompt }, { createScope }, sessionDataMod, projectionsMod, nativeExecMod, nativeRegMod] = await Promise.all([
+      load('@deepseek-ai/cordis'), load('@deepseek-ai/dsh-tools'), load('@deepseek-ai/dsh-system-prompt'), load('@deepseek-ai/dsh-scope'),
+      hasSessionData ? load('@deepseek-ai/dsh-session-data') : null,
+      hasProjections ? load('@deepseek-ai/dsh-session-projection') : null,
+      hasNativeExecutor ? load('@deepseek-ai/dsh-tool-executor-native') : null,
+      hasNativeRegistry ? load('@deepseek-ai/dsh-tool-registry-native') : null,
+    ]);
+    context = new Context();
+    if (sessionDataMod?.SessionDataService) await context.plugin(sessionDataMod.SessionDataService);
+    if (projectionsMod?.default) await context.plugin(projectionsMod.default);
+    await context.plugin(SystemPrompt, {}); await context.plugin(Tools);
     if (nativeExecMod) await context.plugin(nativeExecMod);
+    if (nativeRegMod) await context.plugin(nativeRegMod);
     const agents = [];
     await context.plugin(Object.assign(inner => {
       for (const id of ['real-A', 'real-B']) { const agent = { id }, scope = createScope(inner, agent); agent.ctx = scope.ctx; agents.push(agent); }
@@ -425,11 +442,12 @@ async function installedRegistry() {
     assert.deepEqual(autonomyStatus(context, { agent: a }).goalTools, ['get_goal']);
     assert.deepEqual(autonomyStatus(context, { agent: b }).goalTools, []);
     removeScopedGoal();
+    const listTools = scope => (typeof context.tools.schemas === 'function' ? context.tools.schemas(scope) : context.tools.getAll(scope));
     controller.setToolset('full', a);
-    assert.equal(context.tools.schemas().length, 8); assert.equal(context.tools.schemas(a).length, 43); assert.equal(context.tools.schemas(b).length, 8);
+    assert.equal(listTools().length, 8); assert.equal(listTools(a).length, 43); assert.equal(listTools(b).length, 8);
     assert(context.tools.get('ig5_crypto', a)); assert.equal(context.tools.get('ig5_crypto', b), undefined);
     const run = async agent => {
-      if (hasNativeExecutor) {
+      if (usesBatchExecute) {
         const batch = await context.tools.execute({
           calls: [{ id: 'scope-test-call', name: 'ig5_crypto', arguments: '{}' }],
           agent,
@@ -441,16 +459,16 @@ async function installedRegistry() {
     };
     assert.equal((await run(a)).isError, false); assert.match((await run(b)).content[0].text, /unknown tool/i);
     controller.setToolset('full', b); controller.setToolset('core', a);
-    assert.equal(context.tools.schemas(a).length, 8); assert.equal(context.tools.schemas(b).length, 43);
+    assert.equal(listTools(a).length, 8); assert.equal(listTools(b).length, 43);
     const collision = a.ctx.tools.register(data.definitions.find(tool => tool.name === 'ig5_patch_bytes'));
     assert.throws(() => controller.setToolset('full', a), /already registered/);
-    assert.equal(context.tools.schemas(a).length, 9); assert.equal(context.tools.get('ig5_crypto', a), undefined); assert.equal(context.tools.schemas(b).length, 43);
+    assert.equal(listTools(a).length, 9); assert.equal(context.tools.get('ig5_crypto', a), undefined); assert.equal(listTools(b).length, 43);
     collision();
-    await owner.dispose(); assert.equal(context.tools.schemas(a).length, 0); assert.equal(context.tools.schemas(b).length, 0);
+    await owner.dispose(); assert.equal(listTools(a).length, 0); assert.equal(listTools(b).length, 0);
     let reloaded;
     const nextOwner = context.plugin(Object.assign(inner => { reloaded = installWorkflow(inner, { cfg: {}, mgr: data.mgr, definitions: data.definitions }); }, { inject: ['tools'] })); await nextOwner;
-    reloaded.setToolset('full', b); assert.equal(context.tools.schemas(b).length, 43); assert.equal(context.tools.schemas(a).length, 8);
-    await nextOwner.dispose(); assert.equal(context.tools.schemas(b).length, 0);
+    reloaded.setToolset('full', b); assert.equal(listTools(b).length, 43); assert.equal(listTools(a).length, 8);
+    await nextOwner.dispose(); assert.equal(listTools(b).length, 0);
     console.log('PASS installed DSH Tools actual schema/get/execute isolation, duplicate rollback and owner reload (' + copied.size + ' dependency packages)');
   } finally {
     await controller?.dispose(); await context?.fiber?.dispose(); fs.closeSync(fd);

@@ -100,7 +100,7 @@ async function handleRequest(msg) {
             serverInfo: {
               name: 'ig5-workbench',
               title: '无限五代 IG5 Reverse-Engineering Workbench',
-              version: '1.5.0',
+              version: '1.6.1',
             },
             instructions: 'IG5 Reverse-Engineering Workbench (Full-Auto Mode). All 44 tools—including static Ghidra/Reverse analysis, headless x64dbg dynamic debugging (ig5_dbg), Unicorn emulation (ig5_emulate), cross-layer Electron/process/Android observation (ig5_app_observe), patching, and crypto/protocol recovery—execute directly end-to-end without manual approval prompts. Always call ig5_dbg op="stop" to clean up headless debugger sessions when dynamic verification finishes.',
           },

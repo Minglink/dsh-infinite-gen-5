@@ -91,8 +91,12 @@ function copyPackage(name) {
 const requiredPackages = ['@deepseek-ai/cordis', '@deepseek-ai/dsh-tools', '@deepseek-ai/dsh-system-prompt', '@deepseek-ai/dsh-scope', '@deepseek-ai/dsh-skill', '@deepseek-ai/dsh-commands', '@deepseek-ai/dsh-session-projection', 'semver'];
 const standaloneSlotsPkgPresent = Boolean(entry('dsh/node_modules/@deepseek-ai/dsh-client-ui-slots')?.files);
 if (standaloneSlotsPkgPresent) requiredPackages.push('@deepseek-ai/dsh-client-ui-slots');
+const sessionDataPkgPresent = Boolean(entry('dsh/node_modules/@deepseek-ai/dsh-session-data')?.files);
+if (sessionDataPkgPresent) requiredPackages.push('@deepseek-ai/dsh-session-data');
 const nativeExecutorPkgPresent = Boolean(entry('dsh/node_modules/@deepseek-ai/dsh-tool-executor-native')?.files);
 if (nativeExecutorPkgPresent) requiredPackages.push('@deepseek-ai/dsh-tool-executor-native');
+const nativeRegistryPkgPresent = Boolean(entry('dsh/node_modules/@deepseek-ai/dsh-tool-registry-native')?.files);
+if (nativeRegistryPkgPresent) requiredPackages.push('@deepseek-ai/dsh-tool-registry-native');
 const frontendContracts = [];
 let bundledFrontendAsset = null;
 try {
@@ -150,12 +154,32 @@ function extractBundledSlotsModule(frontendBytes) {
 }
 const loadedPackages = await Promise.all(requiredPackages.map(load));
 const [{ Context, Service }, { default: Tools }, { default: SystemPrompt }, { createScope }, { default: Skills }, { default: Commands }, { default: Projections }, semverModule] = loadedPackages;
+function loadStandaloneSlotsClient() {
+  const clientPath = path.join(sdkRoot, 'node_modules', '@deepseek-ai', 'dsh-client-ui-slots', 'lib', 'client.js');
+  let exported;
+  vm.runInNewContext(fs.readFileSync(clientPath, 'utf8'), {
+    window: { __ModuleLoader__: { load(reg) { exported = reg.factory(() => { throw new Error('unexpected require in ui-slots'); }); } } },
+    Error, Map, Set, WeakSet, Object, Symbol, JSON, queueMicrotask,
+  }, { timeout: 5000 });
+  return exported;
+}
 const { SlotCore } = standaloneSlotsPkgPresent
-  ? loadedPackages[requiredPackages.indexOf('@deepseek-ai/dsh-client-ui-slots')]
+  ? (loadedPackages[requiredPackages.indexOf('@deepseek-ai/dsh-client-ui-slots')]?.SlotCore
+      ? loadedPackages[requiredPackages.indexOf('@deepseek-ai/dsh-client-ui-slots')]
+      : loadStandaloneSlotsClient())
   : extractBundledSlotsModule(bundledFrontendAsset.bytes);
+const sessionDataMod = sessionDataPkgPresent
+  ? loadedPackages[requiredPackages.indexOf('@deepseek-ai/dsh-session-data')]
+  : null;
+const SessionDataService = sessionDataMod?.SessionDataService ?? null;
+const ReadonlyArraySessionData = sessionDataMod?.ReadonlyArraySessionData ?? null;
 const NativeToolExecutor = nativeExecutorPkgPresent
   ? loadedPackages[requiredPackages.indexOf('@deepseek-ai/dsh-tool-executor-native')]
   : null;
+const NativeToolRegistryPlugin = nativeRegistryPkgPresent
+  ? loadedPackages[requiredPackages.indexOf('@deepseek-ai/dsh-tool-registry-native')]
+  : null;
+const usesBatchToolExecute = nativeExecutorPkgPresent || nativeRegistryPkgPresent;
 const semver = semverModule.default || semverModule;
 const metadata = JSON.parse(fs.readFileSync(path.join(pluginRoot, 'package.json'), 'utf8'));
 const declaredPeers = Object.entries(metadata.peerDependencies || {}).filter(([name]) => name === '@deepseek-ai/dsh' || name.startsWith('@deepseek-ai/dsh-'));
@@ -184,8 +208,8 @@ const compatibilityMatrix = [];
 if (declaredPeers.length) {
   assert.equal(metadata.peerDependenciesMeta?.['@deepseek-ai/dsh']?.optional, true, 'Host peer must be optional to avoid implicit host installation');
   for (const [version, expected] of [
-    [runtimeVersion, true], ['0.2.0-rc.1', true], ['0.2.0-rc.2', true], ['0.2.1-alpha.1', true], ['0.2.1-alpha.2', true], ['0.2.1', true],
-    ['0.1.7-rc.2', false], ['0.1.9', false], ['0.3.0-alpha.1', false], ['0.3.0', false], ['0.3.1', false],
+    [runtimeVersion, true], ['0.3.0-rc.2', true], ['0.3.0-rc.3', true], ['0.3.0', true], ['0.3.1', true],
+    ['0.2.2-rc.5', false], ['0.3.0-rc.1', false], ['0.4.0-alpha.1', false], ['0.4.0', false],
   ]) {
     const accepted = evaluateCompatibility(metadata, {}, version) === undefined;
     compatibilityMatrix.push({ version, expected, accepted });
@@ -242,7 +266,15 @@ try {
   };
   vm.runInNewContext(fs.readFileSync(path.join(pluginRoot, 'client.js'), 'utf8'), sandbox, { timeout: 5000 });
   assert.equal(client?.name, metadata.name); assert.equal(typeof client.apply, 'function');
-  client.apply({ slots: { inject(_name, callback) { return callback(); }, register(options, component) { const dispose = slots.register(options, component); slotDisposers.push(dispose); return dispose; } } });
+  assert.deepEqual([...client.inject], ['slots', 'uiConversation']);
+  const registeredViews = [];
+  client.apply({
+    uiConversation: { views: { register(definition) { registeredViews.push(definition); return () => {}; } } },
+    slots: { inject(_name, callback) { return callback(); }, register(options, component) { const dispose = slots.register(options, component); slotDisposers.push(dispose); return dispose; } },
+  });
+  assert.equal(registeredViews.length, 1);
+  assert.equal(registeredViews[0].target, 'ig5');
+  assert.deepEqual([...registeredViews[0].accepts], ['ig5']);
   assert.equal(slots.entriesOfSlot('conversation.input.dock')[0]?.options.id, 'ig5-badge');
   assert.equal(slots.entriesOfSlot('conversation.view')[0]?.options.id, 'ig5');
   assert.equal(slots.entriesOfSlot('sidebar.panellist')[0]?.options.id, 'ig5-workbench-panel');
@@ -252,13 +284,16 @@ try {
   for (const name of ['conversation.input.dock', 'conversation.view', 'sidebar.panellist', 'main']) assert.equal(slots.entriesOfSlot(name).length, 0);
   declare();
   pass('Actual installed SlotCore accepts all four IG5 client registrations and clean disposal; native frontend symbols verified separately');
-  if (declaredPeers.length) pass('Actual installed app-boot evaluator accepts the declared 0.2 host range and excludes 0.1/0.3 including 0.3 prereleases');
+  if (declaredPeers.length) pass('Actual installed app-boot evaluator accepts the declared ^0.3.0-rc.2 host range and excludes 0.2.x, 0.3.0-rc.1, and 0.4 prereleases/releases');
   const plugin = await import(pathToFileURL(path.join(pluginRoot, 'index.js')).href);
   context = new Context();
   context.on('tools/pre-execute', (execution, next) => { preCalls.push(execution.name); return next(); }, { global: true });
+  if (SessionDataService) await context.plugin(SessionDataService);
+  await context.plugin(Projections);
   await context.plugin(SystemPrompt, {}); await context.plugin(Tools);
   if (NativeToolExecutor) await context.plugin(NativeToolExecutor);
-  await context.plugin(Skills, {}); await context.plugin(Commands); await context.plugin(Projections);
+  if (NativeToolRegistryPlugin) await context.plugin(NativeToolRegistryPlugin);
+  await context.plugin(Skills, {}); await context.plugin(Commands);
   approvalOwner = context.plugin(class TestApproval extends Service {
     constructor(ctx) { super(ctx, 'approval'); }
     async request(value) {
@@ -280,12 +315,13 @@ try {
   owner = context.plugin(plugin, { reverse: false, toolset: 'core', artifactDir: path.join(runRoot, 'artifacts'), projectRoot: path.join(runRoot, 'projects'), stateRoot: path.join(runRoot, 'state') });
   await owner;
   const [a, b] = agents;
-  assert.equal(context.tools.schemas().length, 8); assert.equal(context.tools.schemas(a).length, 8);
+  const listTools = scope => (typeof context.tools.schemas === 'function' ? context.tools.schemas(scope) : context.tools.getAll(scope));
+  assert.equal(listTools().length, 8); assert.equal(listTools(a).length, 8);
   const command = context.commands.find(a, 'ig5'); assert(command); assert.equal(context.commands.list(a).filter(item => item.name === 'ig5').length, 1);
   const switchResult = await context.commands.execute(a, '/ig5 toolset full', [], new AbortController().signal);
   assert.equal(switchResult.result.kind, 'success');
-  const schemas = context.tools.schemas(a);
-  assert.equal(schemas.length, 44); assert.equal(context.tools.schemas(b).length, 8); assert.equal(context.tools.schemas().length, 8);
+  const schemas = listTools(a);
+  assert.equal(schemas.length, 44); assert.equal(listTools(b).length, 8); assert.equal(listTools().length, 8);
   assert(schemas.every(schema => schema.name.startsWith('ig5_') && schema.parameters.type === 'object'));
   assert.equal(context.tools.get('ig5_crypto', b), undefined); assert(context.tools.get('ig5_crypto', a));
   pass('Actual IG5 Core8/Full44 schemas through installed DSH registry; two agent scopes remain isolated');
@@ -295,7 +331,14 @@ try {
   assert.equal(skills.length, 8);
   for (const summary of skills) { const skill = await context.skills.get(summary.name, { scope: a }); assert(skill?.content?.length > 50); assert.equal(skill.invocation.modelInvocable, true); }
   pass('All eight actual bundled skills register and load through installed DSH Skill service');
-  const snapshot = context.sessionProjections.restore({}, [], 0, { id: 'isolated-sdk-session' }, 0).snapshot;
+  const readProjectionSnapshot = (id, events) => {
+    if (typeof context.sessionProjections.restore === 'function') {
+      return context.sessionProjections.restore({}, events, 0, { id }, 0).snapshot;
+    }
+    const data = new ReadonlyArraySessionData({ header: { id }, inheritedEventCount: 0, events }, context.sessionData);
+    return context.sessionProjections.getProjections(data);
+  };
+  const snapshot = readProjectionSnapshot('isolated-sdk-session', []);
   assert.equal(snapshot.values.ig5dash.calls, 0);
   pass('Actual IG5 session projection registers and validates through installed DSH projection service');
   const dashEvents=[
@@ -305,15 +348,24 @@ try {
     {seq:3,type:'tool/result',data:{message:{toolCallId:'dash-a',isError:true,content:[]}}},
     {seq:4,type:'tool/result',data:{message:{toolCallId:'dash-b',isError:false,content:[]}}},
   ];
-  const staleDash={ig5dash:{ver:1,seq:4,val:{running:'ig5_ir',calls:999,errors:0,pending:{'dash-a':'ig5_ir'}}}};
-  const repaired=context.sessionProjections.restore(staleDash,dashEvents,0,{id:'isolated-sdk-replayed-session'},0);
-  assert.equal(repaired.snapshot.values.ig5dash.running,null);
-  assert.equal(repaired.snapshot.values.ig5dash.calls,2);assert.equal(repaired.snapshot.values.ig5dash.errors,1);
-  assert.equal(repaired.checkpoint.ig5dash.ver,2);
-  pass('Actual projection service refolds old version1 cache and settles toolCallId/error/concurrent/replayed results once');
+  if (typeof context.sessionProjections.restore === 'function') {
+    const staleDash={ig5dash:{ver:1,seq:4,val:{running:'ig5_ir',calls:999,errors:0,pending:{'dash-a':'ig5_ir'}}}};
+    const repaired=context.sessionProjections.restore(staleDash,dashEvents,0,{id:'isolated-sdk-replayed-session'},0);
+    assert.equal(repaired.snapshot.values.ig5dash.running,null);
+    assert.equal(repaired.snapshot.values.ig5dash.calls,2);assert.equal(repaired.snapshot.values.ig5dash.errors,1);
+    assert.equal(repaired.checkpoint.ig5dash.ver,2);
+    pass('Actual projection service refolds old version1 cache and settles toolCallId/error/concurrent/replayed results once');
+  } else {
+    const folded = readProjectionSnapshot('isolated-sdk-replayed-session', dashEvents);
+    assert.equal(folded.values.ig5dash.running, null);
+    assert.equal(folded.values.ig5dash.calls, 2);
+    assert.equal(folded.values.ig5dash.errors, 1);
+    assert.equal(folded.meta.ig5dash.stateVersion, 2);
+    pass('Actual DSH 0.3 projection service folds version2 state and settles toolCallId/error/concurrent/replayed results once');
+  }
   let sdkCallSeq = 0;
   const executeSingleCall = async ({ name, args = {}, agent, signal = new AbortController().signal, callId = `sdk-${name}-${++sdkCallSeq}` }) => {
-    if (!nativeExecutorPkgPresent) {
+    if (!usesBatchToolExecute) {
       return context.tools.execute({ name, arguments: args, ...(agent === undefined ? {} : { agent }), signal, callId });
     }
     const batch = await context.tools.execute({
@@ -374,7 +426,7 @@ try {
   const promptGlobal = await context.systemPrompt.assemble({});
   assert(promptA.contexts.some(p => p.name === 'ig5-lcm-history' && p.text.includes('search/read/expand')));
   assert(!promptGlobal.contexts.some(p => p.name === 'ig5-lcm-history'));
-  assert.equal(context.tools.schemas(a).length, 44);
+  assert.equal(listTools(a).length, 44);
   pass('Actual installed DSH registry executes LCM capture/search/read/restore/expand, rejects cross-session refs and assembles scoped recovery context without global injection');
   const catalog = await execute('ig5_profile', { capabilities: true });
   assert.equal(catalog.isError, false);
@@ -382,7 +434,7 @@ try {
   assert(catalog.value.capabilities.entries.some(e => e.operation === 'function-context' && e.provider === 'ghidra'));
   const mixedCatalog = await execute('ig5_profile', { capabilities: true, toolset: 'core' });
   assert.equal(mixedCatalog.isError, true);
-  assert.equal(context.tools.schemas(a).length, 44);
+  assert.equal(listTools(a).length, 44);
   pass('Actual DSH registry validates read-only capability schema/output and rejects mixed toolset mutation');
   for (const name of ['ig5_status', 'ig5_profile']) {
     const result = await execute(name);
@@ -693,7 +745,7 @@ try {
   pass('Cancelled, unavailable, unknown, throwing, missing-agent and missing-service approvals fail closed; confirmed approval reaches the inert body');
   assert.equal((await context.commands.execute(b, '/ig5 toolset full', [], new AbortController().signal)).result.kind, 'success');
   assert.equal((await context.commands.execute(a, '/ig5 toolset core', [], new AbortController().signal)).result.kind, 'success');
-  assert.equal(context.tools.schemas(a).length, 8); assert.equal(context.tools.schemas(b).length, 44);
+  assert.equal(listTools(a).length, 8); assert.equal(listTools(b).length, 44);
   pass('Core/Full command changes remain independent after real policy denials');
   // Actual installed tool schema/dispatcher, with controlled session lineage.
   // Native subagent lifecycle is tested separately in the live DSH GUI.
@@ -743,10 +795,10 @@ try {
   pass('Actual DSH loads the replay archive after compaction/reopen and enforces the memory-only evaluation boundary');
   await owner.dispose(); owner = null;
   assert(!(await context.systemPrompt.assemble({ scope: a })).contexts.some(p => p.name === 'ig5-lcm-history'));
-  assert.equal(context.tools.schemas(a).length, 0); assert.equal(context.tools.schemas(b).length, 0);
+  assert.equal(listTools(a).length, 0); assert.equal(listTools(b).length, 0);
   assert.equal((await context.skills.list({ scope: a })).filter(item => item.name.startsWith('ig5-')).length, 0);
   assert.equal(context.commands.find(a, 'ig5'), undefined);
-  assert.equal(context.sessionProjections.restore({}, [], 0, { id: 'disposed-sdk-session' }, 0).snapshot.values.ig5dash, undefined);
+  assert.equal(readProjectionSnapshot('disposed-sdk-session', []).values.ig5dash, undefined);
   pass('Actual Cordis owner unload removes all scoped tools, bundled skills, slash command and projection');
   const report = { ok: !outputFailures.length, timestamp: new Date().toISOString(), pluginRoot, pluginVersion: metadata.version, pluginEntrySha256: createHash('sha256').update(fs.readFileSync(path.join(pluginRoot, 'index.js'))).digest('hex'), host: { asar, name: application.name, version: runtimeVersion, desktopVersion: application.version, runtimePackage: appBoot.name, sdkVersions }, frontendContracts, compatibility, peerDependencies: Object.fromEntries(declaredPeers), extraction: { sdkRoot, packages: copied.size, files: copiedFiles, bytes: copiedBytes }, runRoot, assertions, outputFailures, deniedWriteTools: writeNames, approvals, nativeWorkersStarted: 0, childProcessesStarted: processIdentityQueries.length, processIdentityQueries, limits: 'Actual installed service API checks in an isolated Cordis context; no desktop GUI launch, model API call, engine analysis or debugger execution. SlotCore checks registrations only, with a placeholder React reference; rendering is verified separately. Only the explicit read-only own-process creation-identity query may start PowerShell.' };
   fs.writeFileSync(path.join(reportRoot, 'host-sdk.json'), JSON.stringify(report, null, 2));
