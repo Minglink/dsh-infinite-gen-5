@@ -18,6 +18,11 @@
       "area": "A 预算"
     },
     {
+      "name": "job-detached-run",
+      "file": "scripts/test_job_detached_run.mjs",
+      "area": "A jobs 后台作业"
+    },
+    {
       "name": "attachment-leases",
       "file": "scripts/test_attachment_leases.mjs",
       "area": "A 租约/所有权"

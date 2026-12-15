@@ -341,7 +341,7 @@ const toolsEnd = source.indexOf('// ── ig5dash', toolsStart);
 assert.ok(toolsStart >= 0 && toolsEnd > toolsStart, 'tool definitions must be present');
 const defineIg5Tools = vm.runInNewContext(
   source.slice(toolsStart, toolsEnd) + '\ndefineIg5Tools;',
-  { path, fs, publicEngineError, defineAdvancedTools, defineIntegrationTools, defineAnalysisTools, defineCaptureTools: () => [], doctorWorker,
+  { path, fs, AbortController, publicEngineError, defineAdvancedTools, defineIntegrationTools, defineAnalysisTools, defineCaptureTools: () => [], doctorWorker,
     collectFunctionDossier, workspaceSchema, runWorkspace, captureDossier, recoveryProfileSchema, runRecoveryProfile, autonomyStatus, runKnowledge,
     IG5_WRITE_TOOLS: WRITE_TOOLS,
     IMPLEMENTATION_REVISION: REVISION,
