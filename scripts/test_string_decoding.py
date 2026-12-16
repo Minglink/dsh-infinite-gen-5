@@ -8,10 +8,12 @@ import copy
 import json
 import sys
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'worker'))
 import string_decoding as sd
+import cpu_emulator
 from cpu_emulator import emulate_image
 from memory_image import MemoryImage, MemoryRegion, PERM_EXEC, PERM_READ, PERM_WRITE
 
@@ -235,10 +237,19 @@ class EmulatorEndToEnd(unittest.TestCase):
             emulate_image(image, dict(params, trace_writes='yes'))
 
 
+    def test_write_trace_preserves_contiguous_ranges_within_the_shipped_budget(self):
+        self.assertEqual(cpu_emulator.WRITE_TRACE_RANGE_BYTES, 1 << 20)
+        self._check_trace_ranges(1 << 20)
+
     def test_write_trace_marks_a_clipped_contiguous_range(self):
+        # A smaller test cap exercises both edges without a million emulated writes.
+        with patch.object(cpu_emulator, 'WRITE_TRACE_RANGE_BYTES', 4096):
+            self._check_trace_ranges(4096)
+
+    def _check_trace_ranges(self, limit):
         # mov ecx,count; mov edi,0x3000; mov al,0x41; rep stosb; ret
-        for count, expected_truncated in ((4096, False), (4097, True), (5000, True)):
-            with self.subTest(count=count):
+        for count in (4095, 4096, 4097, 5000):
+            with self.subTest(count=count, limit=limit):
                 code = b'\xb9' + count.to_bytes(4, 'little') + bytes.fromhex('bf00300000b041f3aac3')
                 data = bytes(8192)
                 image = MemoryImage('x86', 64, 0x1000, [
@@ -248,8 +259,12 @@ class EmulatorEndToEnd(unittest.TestCase):
                 report = emulate_image(image, {'trace_writes': True, 'capture': [{'ea': '0x3000', 'size': count}]})
                 self.assertEqual(report['reason'], 'returned')
                 self.assertEqual(bytes.fromhex(report['memory'][0]['hex']), b'A' * count)
-                self.assertEqual(report['writes'][0]['size'], min(count, 4096))
-                self.assertEqual(report['writesTruncated'], expected_truncated)
+                self.assertEqual(len(report['writes']), 1)
+                row = report['writes'][0]
+                self.assertEqual(row['size'], min(count, limit))
+                self.assertEqual(bytes.fromhex(row['before']), bytes(min(count, limit)))
+                self.assertEqual(bytes.fromhex(row['after']), b'A' * min(count, limit))
+                self.assertIs(report['writesTruncated'], count > limit)
 
 
 # ---------------------------------------------------------------------------------- real Ghidra on a generated PE

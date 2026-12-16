@@ -117,6 +117,17 @@ class BuiltinTable(unittest.TestCase):
                 result = scan_image([segment(b'\x00' * 32 + marker + b'\x00' * 32)], source_engine='test')
                 self.assertEqual(matched(result['ruleMatches']), [name])
 
+    def test_section_name_markers_reject_incidental_substrings(self):
+        for prefix in (b'', b'.'):
+            for suffix in (b'0', b'1', b'2'):
+                marker = prefix + b'nsp' + suffix
+                with self.subTest(marker=marker):
+                    for data, expected in ((marker.ljust(8, b'\0'), ['nspack']),
+                                           (b'manual-' + marker + b'-index', []),
+                                           (b'notes/' + marker + b'\0xyz', [])):
+                        result = scan_image([segment(data)], source_engine='test')
+                        self.assertEqual(matched(result['ruleMatches']), expected)
+
     def test_benign_and_near_miss_bytes_do_not_match(self):
         samples = [
             bytes(range(256)) * 8,

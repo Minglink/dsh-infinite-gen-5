@@ -52,7 +52,7 @@ rule NAME [: tag ...] {
 "ruleMatches": {
   "schema": "ig5.ruleMatches.v1",
   "evidenceLevel": "E0",
-  "ruleSet": { "origin": "builtin", "version": 1, "rules": 16, "strings": 37 },
+  "ruleSet": { "origin": "builtin", "version": 2, "rules": 16, "strings": 37 },
   "matches": [{
     "rule": "upx_stub",
     "tags": ["packer", "compressor"],

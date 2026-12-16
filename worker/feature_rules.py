@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import rule_match
 
-RULES_VERSION = 1
+RULES_VERSION = 2
 
 # Lower-case tags the shipped table may use.  Custom rule sources are free to use any
 # lower-case tag; this vocabulary keeps the built-in table reviewable.
@@ -106,14 +106,14 @@ rule petite : packer compressor {
 
 rule nspack : packer compressor {
   meta:
-    description = "NsPack section names"
+    description = "NsPack padded section names"
   strings:
-    $plain0 = "nsp0"
-    $plain1 = "nsp1"
-    $plain2 = "nsp2"
-    $dotted0 = ".nsp0"
-    $dotted1 = ".nsp1"
-    $dotted2 = ".nsp2"
+    $plain0 = "nsp0\0\0\0\0"
+    $plain1 = "nsp1\0\0\0\0"
+    $plain2 = "nsp2\0\0\0\0"
+    $dotted0 = ".nsp0\0\0\0"
+    $dotted1 = ".nsp1\0\0\0"
+    $dotted2 = ".nsp2\0\0\0"
   condition:
     any of them
 }
