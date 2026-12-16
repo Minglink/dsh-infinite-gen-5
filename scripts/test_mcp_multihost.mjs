@@ -321,27 +321,128 @@ test('Stdio mcp_server.js process + multi-host manifests + fast_hash_verify', as
     assert.equal(badVerify.ok, false);
     assert.equal(badVerify.mismatches.length, 1);
 
-    // 4) Validate install_multihost.ps1 isolated installation on Windows
-    if (process.platform === 'win32') {
-      const agyDir = path.join(scratch, 'agy-plugins');
-      const codexDir = path.join(scratch, 'codex-home');
-      const claudeJson = path.join(scratch, 'claude.json');
-      const ps = spawnSync('powershell', [
-        '-NoProfile', '-ExecutionPolicy', 'Bypass',
-        '-File', path.join(ROOT, 'scripts', 'install_multihost.ps1'),
-        '-Targets', 'all',
-        '-AntigravityPluginsDir', agyDir,
-        '-CodexHome', codexDir,
-        '-ClaudeConfigPath', claudeJson,
-      ], { encoding: 'utf8', windowsHide: true });
-      assert.equal(ps.status, 0, ps.stderr || ps.stdout);
-      assert.ok(fs.existsSync(path.join(agyDir, 'ig5-workbench', 'mcp_config.json')));
-      assert.ok(fs.existsSync(path.join(codexDir, 'config.toml')));
-      assert.ok(fs.existsSync(path.join(codexDir, 'skills', 'ig5-triage', 'SKILL.md')));
-      const parsedClaude = JSON.parse(fs.readFileSync(claudeJson, 'utf8'));
-      assert.ok(parsedClaude.mcpServers['ig5-workbench']);
-    }
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });
   }
+});
+
+test('Windows installer isolates host directories and preserves existing configs on upgrade', { skip: process.platform !== 'win32' }, t => {
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'ig5-multihost-install-'));
+  t.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
+  const home = path.join(scratch, 'home');
+  const agyDir = path.join(scratch, 'agy-plugins');
+  const codexDir = path.join(scratch, 'codex-home');
+  const claudeHome = path.join(scratch, 'claude-home');
+  const claudeJson = path.join(scratch, 'claude.json');
+  const dshRoot = path.join(scratch, 'dsh');
+  const config = path.join(codexDir, 'config.toml');
+  fs.mkdirSync(home);
+  const read = filename => fs.readFileSync(filename, 'utf8');
+  const install = (root, target, ...options) => {
+    const ps = spawnSync(process.env.IG5_TEST_POWERSHELL || 'powershell', [
+      '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+      '-File', path.join(root, 'scripts', 'install_multihost.ps1'),
+      '-Targets', target, '-AntigravityPluginsDir', agyDir, '-CodexHome', codexDir,
+      '-ClaudeConfigPath', claudeJson, '-ClaudeHome', claudeHome, '-DshRoot', dshRoot,
+      ...options,
+    ], { encoding: 'utf8', windowsHide: true, timeout: 30000,
+      env: { ...process.env, USERPROFILE: home, HOME: home, DSH_HOME: dshRoot, CODEX_HOME: codexDir } });
+    assert.equal(ps.status, 0, ps.error?.message || ps.stderr || ps.stdout);
+    return ps.stdout;
+  };
+  const first = install(ROOT, 'all', '-Toolset', 'core', '-ApprovalPolicy', 'two-step');
+  assert.match(first, /\[SKIP\].*DeepSeek Harness/);
+  assert.equal(fs.existsSync(dshRoot), false);
+  const agyRoot = path.join(agyDir, 'ig5-workbench');
+  const agy = JSON.parse(read(path.join(agyRoot, 'mcp_config.json'))).mcpServers['ig5-workbench'];
+  const binding = JSON.parse(read(path.join(agyRoot, 'sidecars', 'ig5_panel', 'ig5_source.json')));
+  assert.equal(binding.toolset, 'core');
+  assert.equal(binding.approvalPolicy, 'two-step');
+  assert.equal(binding.bridgeClient, 'antigravity');
+  assert.equal(agy.env.IG5_BRIDGE_CLIENT, binding.bridgeClient);
+  assert.equal(agy.env.IG5_APPROVAL_POLICY, binding.approvalPolicy);
+  assert.equal(agy.env.IG5_TOOLSET, binding.toolset);
+  assert.ok(fs.existsSync(path.join(codexDir, 'skills', 'ig5-triage', 'SKILL.md')));
+  assert.ok(JSON.parse(read(claudeJson)).mcpServers['ig5-workbench']);
+  assert.ok(fs.existsSync(path.join(claudeHome, 'skills', 'ig5-triage', 'SKILL.md')));
+  assert.ok(fs.existsSync(path.join(claudeHome, 'agents', 'ig5-reverser.md')));
+  assert.equal(fs.existsSync(path.join(home, '.claude')), false);
+  assert.match(read(config), /IG5_APPROVAL_POLICY = "two-step"/);
+
+  // Keep the DSH fixture tiny. Only the installer and copy utility are executed.
+  const fixture = path.join(scratch, 'fixture');
+  fs.mkdirSync(path.join(fixture, 'scripts'), { recursive: true });
+  fs.mkdirSync(path.join(fixture, 'skills'));
+  for (const name of ['scripts/install_multihost.ps1', 'scripts/runtime_pack.ps1', 'package.json', 'cordis.patch.yml']) {
+    fs.copyFileSync(path.join(ROOT, name), path.join(fixture, name));
+  }
+  for (const name of ['index.js', 'mcp_server.js']) fs.writeFileSync(path.join(fixture, name), '// inert');
+  for (const eol of ['\n', '\r\n']) {
+    const prefix = ['notes = """', '[mcp_servers.ig5_workbench]', '"""', '[projects.example]', 'trust_level = "trusted"', ''].join(eol);
+    const suffix = ['  [mcp_servers.other] # keep', 'command = "keep"', '[[example.array]]', 'name = "二"', '[features]', 'unrelated = true'].join(eol);
+    const section = ['[mcp_servers.ig5_workbench]', 'command = "old"', 'args = [', '  "old.js",', ']',
+      'env = { IG5_HOME = "D:/x,y", IG5_TOOLSET = "core" }', 'enabled = false', ''].join(eol);
+    const original = prefix + section + suffix;
+    fs.writeFileSync(config, original);
+    install(fixture, 'codex');
+    const updated = read(config);
+    assert.ok(updated.startsWith(prefix) && updated.endsWith(suffix));
+    assert.ok(updated.includes('command = "node"' + eol));
+    assert.ok(updated.includes('enabled = false' + eol));
+    assert.ok(updated.includes('IG5_HOME = "D:/x,y"'));
+    assert.equal((updated.match(/IG5_TOOLSET = /g) || []).length, 1);
+    assert.equal(updated.includes('old.js'), false);
+    assert.equal((updated.match(/command = "node"/g) || []).length, 1);
+    install(fixture, 'codex');
+    assert.equal(read(config), updated);
+    if (eol === '\n') assert.equal(read(config + '.bak-ig5'), original);
+  }
+  assert.equal(fs.readdirSync(codexDir).filter(f => f.startsWith('config.toml.bak-ig5')).length, 2);
+
+  const envSection = ['[mcp_servers."ig5_workbench"] # current', 'command = "old"', '[mcp_servers.ig5_workbench.env]',
+    'IG5_HOME = "D:/workdir"', 'IG5_TOOLSET = "full"', 'IG5_APPROVAL_POLICY = "auto"'].join('\n');
+  fs.writeFileSync(config, envSection);
+  install(fixture, 'codex', '-Toolset', 'core', '-ApprovalPolicy', 'two-step');
+  assert.match(read(config), /IG5_HOME = "D:\/workdir"/);
+  assert.match(read(config), /IG5_TOOLSET = "core"/);
+  assert.match(read(config), /IG5_APPROVAL_POLICY = "two-step"/);
+  assert.doesNotMatch(read(config), /^env =/m);
+  assert.equal((read(config).match(/IG5_TOOLSET = /g) || []).length, 1);
+
+  for (const envValue of ['env.IG5_HOME = "D:/demo"', 'env = {\n  CUSTOM = "keep",\n}']) {
+    const unsupported = '[mcp_servers.ig5_workbench]\n' + envValue + '\n[features]\nenabled = true\n';
+    fs.writeFileSync(config, unsupported);
+    const keep = path.join(codexDir, 'skills', 'ig5-triage', 'keep.txt');
+    fs.writeFileSync(keep, 'existing skill');
+    assert.throws(() => install(ROOT, 'codex'), /Cannot safely merge/);
+    assert.equal(read(config), unsupported);
+    assert.equal(read(keep), 'existing skill');
+  }
+
+  const profile = path.join(dshRoot, 'profiles', 'test', 'cordis.patch.yml');
+  const plugin = path.join(dshRoot, 'plugins', 'dsh-infinite-gen-5');
+  fs.mkdirSync(plugin, { recursive: true });
+  fs.mkdirSync(path.dirname(profile), { recursive: true });
+  const original = ['- insert:', '    - id: dsh-infinite-gen-5', '      name: dsh-infinite-gen-5', '      config:',
+    '        toolset: core # preserve', '        approvalMode: strict', '        projectRoot: D:/demo', '        reverseProvider: bundled',
+    '        nested:', '          toolset: core', '    - id: unrelated', '      config:', '        toolset: core', ''].join('\r\n');
+  const patch = path.join(plugin, 'cordis.patch.yml');
+  const bundleConfig = '- insert:\n    - id: dsh-infinite-gen-5\n      config:\n        projectRoot: D:/custom\n';
+  fs.writeFileSync(patch, bundleConfig);
+  fs.writeFileSync(profile, original);
+  install(fixture, 'dsh');
+  assert.equal(read(patch), bundleConfig);
+  assert.equal(read(profile), original);
+  assert.equal(fs.existsSync(profile + '.bak-ig5'), false);
+  install(fixture, 'dsh', '-Toolset', 'full');
+  const next = original.replace('toolset: core #', 'toolset: full #');
+  assert.equal(read(profile), next);
+  assert.equal(read(profile + '.bak-ig5'), original);
+  install(fixture, 'dsh', '-ApprovalPolicy', 'auto');
+  assert.equal(read(profile), next.replace('approvalMode: strict', 'approvalMode: auto'));
+  assert.ok(read(patch).includes('projectRoot: D:/custom'));
+  assert.ok(read(patch).includes('toolset: full'));
+  assert.ok(read(patch).includes('approvalMode: auto'));
+  assert.equal(read(profile + '.bak-ig5'), original);
+  assert.equal(fs.readdirSync(path.dirname(profile)).filter(f => f.startsWith('cordis.patch.yml.bak-ig5')).length, 2);
 });
