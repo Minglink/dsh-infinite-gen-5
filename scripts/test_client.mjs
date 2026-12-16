@@ -1302,3 +1302,68 @@ test('v1.5.0 QuickActionBar stays idle on mount and dispatches POST /ig5-action 
   assert.match(text(h.tree), /函数数: 42/);
   h.unmount();
 });
+
+test('automatic analysis preserves scan errors after empty or successful function discovery and on retry', async () => {
+  for (const withEntry of [false, true]) {
+    let fail = true;
+    const calls = [];
+    request = async (url, init) => {
+      assert.equal(url, '/ig5-action');
+      const { tool } = JSON.parse(init.body);
+      calls.push(tool);
+      const scanFailure = { ok: false, error: 'scan unavailable' };
+      const result = tool === 'ig5_funcs' ? { funcs: withEntry ? [{ ea: '0x1234' }] : [] } :
+        tool === 'ig5_scan' && fail ? scanFailure : { ok: true };
+      return { json: async () => tool === 'ig5_scan' && fail && !withEntry ? scanFailure : { ok: true, result } };
+    };
+    const h = harness(ui.AiMissionControl, { currentSession: mountedSession,
+      dash: { last: 'ig5_scan', recent: [{ tool: 'ig5_scan', stage: 'triage', status: 'ok' }] } });
+    const run = async () => {
+      button(h.render(), '🚀 一键全自动逆向').props.onClick();
+      await new Promise(resolve => setImmediate(resolve));
+      return text(h.render());
+    };
+    const failed = await run();
+    assert.match(failed, /部分完成/);
+    assert.match(failed, /scan unavailable/);
+    assert.doesNotMatch(failed, /扫描完成|全自动分析完成|全自动流水线完成/);
+    const triage = nodes(h.tree, n => n.props.key === 'triage')[0];
+    assert.ok(triage && !triage.props.className.includes('done'));
+    assert.equal(calls.includes('ig5_decompile'), withEntry);
+    fail = false;
+    const recovered = await run();
+    assert.match(recovered, /扫描完成/);
+    assert.doesNotMatch(recovered, /部分完成|scan unavailable/);
+    h.unmount();
+  }
+});
+
+test('job polling propagates runtime and budget changes independently but ignores clock-only ticks', async t => {
+  let tick, n = 0;
+  const oldTimer = sandbox.setTimeout;
+  sandbox.setTimeout = fn => { tick = fn; return null; };
+  const h = harness(ui.Workbench);
+  t.after(() => { h.unmount(); sandbox.setTimeout = oldTimer; });
+  request = async url => {
+    assert.equal(url, '/ig5-jobs');
+    ++n;
+    const data = { now: n, jobs: [], activeBudgets: { count: 1, items: [{ used: n < 3 ? 1 : 2 }] },
+      sessions: [{ ...mountedSession, engine: 'x64dbg', alive: true, uptimeMs: n * 100,
+        runtime: { state: 'paused', stopSeq: Math.min(n, 2) } }] };
+    return { json: async () => data };
+  };
+  h.render();
+  await settle();
+  nodes(h.render(), node => node.props.onSelectTab)[0].props.onSelectTab('runtime');
+  const expected = [[1,1,1], [2,1,2], [2,2,3], [2,2,3]];
+  for (const [i, [expectedSeq, expectedUsed, expectedRefresh]] of expected.entries()) {
+    if (i > 0) { tick(); await settle(); }
+    const tree = h.render();
+    const runtime = nodes(tree, node => node.type === ui.RuntimeView)[0].props;
+    const bar = nodes(tree, node => node.type === ui.QuickActionBar)[0].props;
+    assert.equal(runtime.sessions[0].runtime.stopSeq, expectedSeq);
+    assert.equal(runtime.refresh, expectedRefresh);
+    assert.equal(bar.activeBudgets.items[0].used, expectedUsed);
+  }
+  assert.equal(n, 4);
+});

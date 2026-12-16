@@ -1,6 +1,6 @@
 (() => {
   try {
-    /* 无限五代 (dsh-infinite-gen-5) v1.6.1 一核四端全自动 Pro RE IDE 逆向工程工作台
+    /* 无限五代 (dsh-infinite-gen-5) v1.6.2 一核四端全自动 Pro RE IDE 逆向工程工作台
        视觉系统深度对齐专业逆向 IDE（IDA / Binary Ninja / ImHex）与多宿主原生主题（DSH / Antigravity / MCP）：
        - 全量采用自适应 CSS 变量 tokens (--dsw-alias-*, --ds-*, tabular-nums) + 赛博网格 CFG 拓扑画布
        - Pro 卡片容器 (.ig5-card)、顶边高亮统计磁贴 (.ig5-stat)、霓虹胶囊导航栏 (.ig5-kinds / .ig5-gran-btn)
@@ -19,7 +19,7 @@
         var inject = ["slots", "uiConversation"];
         var PLUGIN_ID = "dsh-infinite-gen-5";
         var PANEL_ID = "ig5-workbench-panel";
-        var VERSION = "1.6.1";
+        var VERSION = "1.6.2";
         var PROJECT_URL = "https://github.com/Minglink/dsh-infinite-gen-5";
         var WORKBENCH_TAB_LABEL = "IG5 逆向工作台";
         var IG5_FOCUS_KIND = "ig5";
@@ -880,13 +880,14 @@
         /* ── 数据源轮询与全自动直连动作回路 ── */
         function feedSignature(data) {
           if (!data || typeof data !== "object") return "null";
-          var s = (data.sessions || []).map(function (x) {
-            return [x.key, x.target, x.engine, x.alive, x.partial, x.n_funcs, x.dbRevision, x.attachmentId, x.artifactId, x.projectId].join("|");
-          }).join(";");
-          var j = (data.jobs || []).map(function (x) {
-            return [x.id, x.state, x.stage, x.pct, x.label].join("|");
-          }).join(";");
-          return s + "#" + j + "#" + ((data.config && data.config.engine) || "");
+          // A paused worker and shared budgets can change without a DB revision.
+          // Poll timestamps, uptime and read telemetry must not retrigger reads.
+          var sessions = (data.sessions || []).map(function (s) {
+            return [s.key, s.target, s.engine, s.alive, s.ready, s.partial, s.n_funcs, s.bits,
+              s.dbRevision, s.attachmentId, s.artifactId, s.projectId, s.sha256, s.provider,
+              s.runtime, s.executionLocation, s.guestExecutionState, s.capabilities];
+          });
+          return JSON.stringify([sessions, data.jobs, data.activeBudgets, data.config, data.implementation, data.error]);
         }
 
         function useJobsFeed(refreshNonce) {
@@ -912,7 +913,8 @@
                   timer = setTimeout(tick, isRunning ? 1000 : (hidden ? 8000 : 3500));
                 })
                 .catch(function () {
-                  if (alive && sigRef.current !== "null") {
+                  if (!alive) return;
+                  if (sigRef.current !== "null") {
                     sigRef.current = "null";
                     setFeed(null);
                   }
@@ -1716,21 +1718,31 @@
             var tsNow = function () { return new Date().toISOString().slice(11, 19); };
             setAutoState({ running: true, activeStage: "triage", completed: { open: basename(target) + " · " + engineName(eng) }, note: "⚡ 正在全自动执行 静态分诊 → 函数发现 → 入口反编译…", trace: [] });
             var t0 = Date.now();
+            function checkedResult(result) {
+              if (!result || result.ok === false || result.isError === true) {
+                var error = result && (result.error || result.message);
+                throw new Error(error && (error.message || String(error)) || "工具未返回有效结果");
+              }
+              return result;
+            }
             var triagePromise = eng === "xdec"
               ? Promise.resolve({ skipped: true, note: "xdec 只读通道直通函数发现" })
-              : runWorkbenchAction("ig5_scan", { target: target, engine: eng }).catch(function (e) { return { warn: String(e.message || e) }; });
+              : runWorkbenchAction("ig5_scan", { target: target, engine: eng }).then(checkedResult)
+                .catch(function (e) { return { scanError: String(e.message || e) }; });
             triagePromise.then(function (scanRes) {
               var ms1 = Date.now() - t0;
-              pushLocalTrace({ id: "loc-triage-" + Date.now(), ts: tsNow(), tool: eng === "xdec" ? "ig5_profile" : "ig5_scan", stage: "triage", target: basename(target), status: "ok", durationMs: ms1, summary: scanRes && scanRes.skipped ? "xdec 直通" : "分诊完成" });
+              var scanError = scanRes.scanError;
+              pushLocalTrace({ id: "loc-triage-" + Date.now(), ts: tsNow(), tool: eng === "xdec" ? "ig5_profile" : "ig5_scan", stage: "triage", target: basename(target), status: scanError ? "error" : "ok", durationMs: ms1, error: scanError, summary: scanError ? "" : scanRes.skipped ? "xdec 直通" : "分诊完成" });
               setAutoState(function (prev) {
                 return Object.assign({}, prev, {
                   activeStage: "decompile",
-                  completed: Object.assign({}, prev.completed, { triage: scanRes && scanRes.skipped ? "xdec 直通" : "扫描完成 (" + ms1 + "ms)" }),
-                  note: "⚡ 阶段 3/5：正在自动检索核心函数并反编译首条入口…",
+                  scanError: scanError,
+                  completed: scanError ? prev.completed : Object.assign({}, prev.completed, { triage: scanRes.skipped ? "xdec 直通" : "扫描完成 (" + ms1 + "ms)" }),
+                  note: scanError ? "扫描失败，继续检索函数 · " + scanError : "⚡ 正在检索函数并反编译首条入口…",
                 });
               });
               var t1 = Date.now();
-              return runWorkbenchAction("ig5_funcs", { target: target, engine: eng, limit: 20 }).then(function (fnRes) {
+              return runWorkbenchAction("ig5_funcs", { target: target, engine: eng, limit: 20 }).then(checkedResult).then(function (fnRes) {
                 var fns = (fnRes && (fnRes.funcs || fnRes.functions || fnRes.rows)) || [];
                 var first = fns.find(function (f) { return f && !f.is_lib && f.ea; }) || fns[0] || null;
                 var ms2 = Date.now() - t1;
@@ -1741,13 +1753,13 @@
                       running: false,
                       activeStage: null,
                       completed: Object.assign({}, prev.completed, { decompile: fns.length + " 函数" }),
-                      note: "✓ 全自动分析完成（未检索到可反编译入口函数）",
+                      note: scanError ? "部分完成 · 未找到入口函数，扫描失败 · " + scanError : "✓ 全自动分析完成（未检索到可反编译入口函数）",
                     });
                   });
                   return;
                 }
                 var t2 = Date.now();
-                return runWorkbenchAction("ig5_decompile", { target: target, engine: eng, ea: first.ea }).then(function () {
+                return runWorkbenchAction("ig5_decompile", { target: target, engine: eng, ea: first.ea }).then(checkedResult).then(function () {
                   var ms3 = Date.now() - t2;
                   pushLocalTrace({ id: "loc-dec-" + Date.now(), ts: tsNow(), tool: "ig5_decompile", stage: "decompile", target: basename(target), ea: first.ea, status: "ok", durationMs: ms3, summary: (first.name || first.ea) + " 已反编译" });
                   setAutoState(function (prev) {
@@ -1755,7 +1767,8 @@
                       running: false,
                       activeStage: null,
                       completed: Object.assign({}, prev.completed, { decompile: (first.name || first.ea) + " (" + ms3 + "ms)" }),
-                      note: "✓ 全自动流水线完成：已自动定位并反编译 " + (first.name || first.ea) + " (" + first.ea + ")",
+                      note: scanError ? "部分完成 · 已反编译 " + (first.name || first.ea) + "，扫描失败 · " + scanError
+                        : "✓ 全自动流水线完成，已定位并反编译 " + (first.name || first.ea) + " (" + first.ea + ")",
                     });
                   });
                   if (typeof props.onNavigate === "function") props.onNavigate({ ea: first.ea, name: first.name || "" });
@@ -1765,7 +1778,7 @@
             }).catch(function (err) {
               pushLocalTrace({ id: "loc-err-" + Date.now(), ts: tsNow(), tool: "auto_pipeline", stage: "decompile", target: basename(target), status: "error", durationMs: 0, error: String(err.message || err) });
               setAutoState(function (prev) {
-                return Object.assign({}, prev, { running: false, activeStage: null, note: "✗ 自动流水线中断: " + String(err.message || err) });
+                return Object.assign({}, prev, { running: false, activeStage: null, stopped: true, note: "✗ 自动流水线中断 · " + String(err.message || err) + (prev.scanError ? " · 扫描失败 · " + prev.scanError : "") });
               });
             });
           }
@@ -1788,6 +1801,10 @@
             if (lastSt !== "idle" && !doneMap[lastSt]) doneMap[lastSt] = dash.last;
           }
 
+          // Earlier dashboard entries must not override this run's failures.
+          if (autoState.scanError) delete doneMap.triage;
+          if (autoState.stopped) delete doneMap.decompile;
+          var hasFailure = autoState.scanError || autoState.stopped;
           var doneCount = 0;
           for (var si = 0; si < AI_PIPELINE_STAGES.length; si++) {
             if (doneMap[AI_PIPELINE_STAGES[si].id]) doneCount += 1;
@@ -1806,12 +1823,12 @@
                   className: "ig5-dot " + (isBusy ? "ig5-pulse" : ""),
                   style: {
                     width: 8, height: 8,
-                    background: isBusy ? "var(--dsw-alias-brand-primary, #38bdf8)" : (session ? "var(--dsw-alias-state-success-primary, #34d399)" : "var(--dsw-alias-label-tertiary, #64748b)"),
+                    background: hasFailure ? "var(--dsw-alias-state-danger-primary, #f87171)" : isBusy ? "var(--dsw-alias-brand-primary, #38bdf8)" : (session ? "var(--dsw-alias-state-success-primary, #34d399)" : "var(--dsw-alias-label-tertiary, #64748b)"),
                     boxShadow: isBusy ? "0 0 10px var(--dsw-alias-brand-primary, #38bdf8)" : "none"
                   }
                 }),
                 el("span", null, headline),
-                el("span", { className: "ig5-chip ig5-mono " + (isBusy ? "read" : "success") }, isBusy ? ("执行中 " + pct + "%") : ("进度 " + pct + "%"))
+                el("span", { className: "ig5-chip ig5-mono " + (hasFailure ? "write" : isBusy ? "read" : "success") }, isBusy ? ("执行中 " + pct + "%") : ("进度 " + pct + "%"))
               ),
               el("div", { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" } },
                 session ? el("button", {
@@ -1842,12 +1859,13 @@
             el("div", { className: "ig5-stepper" },
               AI_PIPELINE_STAGES.map(function (st) {
                 var isAct = activeStage === st.id;
-                var isDone = !isAct && Boolean(doneMap[st.id]);
-                var subText = isAct
+                var failure = (st.id === "triage" && autoState.scanError) || (st.id === "decompile" && autoState.stopped && "执行中断");
+                var isDone = !isAct && !failure && Boolean(doneMap[st.id]);
+                var subText = failure || (isAct
                   ? ((runningDetail && runningDetail.tool) || "执行中…")
-                  : (doneMap[st.id] || st.desc);
+                  : (doneMap[st.id] || st.desc));
                 return el("div", { key: st.id, className: "ig5-step" + (isAct ? " active" : isDone ? " done" : "") },
-                  el("span", { className: "ig5-step-num ig5-mono" }, isDone ? "✓" : isAct ? "⚡" : st.num),
+                  el("span", { className: "ig5-step-num ig5-mono" }, failure ? "✗" : isDone ? "✓" : isAct ? "⚡" : st.num),
                   el("div", { className: "ig5-step-body" },
                     el("div", { className: "ig5-step-name" }, st.label),
                     el("div", { className: "ig5-step-sub ig5-mono", title: subText }, subText)
