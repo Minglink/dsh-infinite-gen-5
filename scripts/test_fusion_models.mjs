@@ -1,5 +1,13 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import path from 'node:path';import os from 'node:os';import {apply} from './evals/fusion/model_guard.mjs';import {modelTasks,judgeModelAnswer,hash} from './evals/fusion/model_cases.mjs';import {runModelAlgorithm} from './evals/fusion/model_algorithm.mjs';
-function fixture(t){const tempRoot=process.platform==='win32'?path.join(os.homedir(),'AppData','Local','Temp'):fs.realpathSync(os.tmpdir()),root=fs.mkdtempSync(path.join(tempRoot,'ig5-model-boundary-'));t.after(()=>{assert.equal(path.dirname(root),tempRoot);fs.rmSync(root,{recursive:true,force:true});});return root;}
+function fixture(t) {
+  const tempRoot = fs.realpathSync(os.tmpdir());
+  const root = fs.mkdtempSync(path.join(tempRoot, 'ig5-model-boundary-'));
+  t.after(() => {
+    assert.equal(path.dirname(root), tempRoot);
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  return root;
+}
 test('A-E is nested exposure with one shared call/output budget, never an oracle or arbitrary execution action',async t=>{
  const root=fixture(t);for(const [index,group]of [...'ABCDE'].entries()){let tool,gate;const ctx={systemPrompt:{section:s=>assert.equal(s.complete,true),suppressRuntimeContext(){}},tools:{register:t=>{tool=t;},guard(){}},effect:fn=>fn(),on:(event,fn)=>{if(event==='tools/pre-execute')gate=fn;}};apply(ctx,{taskId:modelTasks[0].id,group,log:path.join(root,group+'.log'),runRoot:root});assert.equal(tool.parameters.properties.action.enum.length,[2,3,4,6,7][index]);assert.equal(gate({name:'read_file'},()=>assert.fail()).kind,'deny');assert.equal((await tool.execute({action:'task'})).sourceSha256,hash((await tool.execute({action:'task'})).payload));await assert.rejects(tool.execute({action:'task',path:'secret'}));await assert.rejects(tool.execute({action:'oracle'}));for(let i=0;i<19;i++)gate({name:'ig5_fusion_eval'},()=>({ok:true}));assert.equal(gate({name:'ig5_fusion_eval'},()=>assert.fail()).kind,'deny');}
 });

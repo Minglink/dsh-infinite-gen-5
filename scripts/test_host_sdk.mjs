@@ -22,7 +22,8 @@ const pluginRoot = path.resolve(option('--plugin-root', process.env.IG5_PLUGIN_U
 const asar = path.resolve(option('--asar', process.env.IG5_TEST_ASAR || path.join(process.env.LOCALAPPDATA || '', 'Programs', 'DeepSeek Harness', 'resources', 'app.asar')));
 const explicitEvidence = process.argv.includes('--evidence') || Boolean(process.env.IG5_SDK_EVIDENCE);
 const reportRoot = path.resolve(option('--evidence', process.env.IG5_SDK_EVIDENCE || path.join(os.tmpdir(), `ig5-host-sdk-${randomUUID()}`)));
-assert(fs.statSync(asar).isFile(), 'A real DSH app.asar is required; this check must not silently skip');
+assert(fs.statSync(asar, { throwIfNoEntry: false })?.isFile(),
+  `DSH SDK archive unavailable at ${asar}. Set IG5_TEST_ASAR or --asar to a verified DSH app.asar archive.`);
 assert(fs.statSync(path.join(pluginRoot, 'index.js')).isFile(), 'IG5 plugin entry is required');
 assert(reportRoot !== pluginRoot && !reportRoot.startsWith(pluginRoot + path.sep), 'Evidence must be outside the plugin under test');
 fs.mkdirSync(reportRoot, { recursive: true });

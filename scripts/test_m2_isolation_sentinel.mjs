@@ -33,8 +33,9 @@ const insideElectronHost = process.argv.includes('--inside-electron-host');
 const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
 const dshExe = process.env.IG5_DSH_EXE || path.join(localAppData, 'Programs', 'DeepSeek Harness', 'DeepSeek Harness.exe');
 const asarPath = process.env.IG5_TEST_ASAR || path.join(path.dirname(dshExe), 'resources', 'app.asar');
-const asarStat = fs.statSync(asarPath);
-assert(asarStat.isFile() || (insideElectronHost && asarStat.isDirectory()), `Installed DSH app.asar required at ${asarPath}`);
+const asarStat = fs.statSync(asarPath, { throwIfNoEntry: false });
+assert(asarStat?.isFile() || (insideElectronHost && asarStat?.isDirectory()),
+  `DSH SDK archive unavailable at ${asarPath}. Set IG5_TEST_ASAR to a verified DSH app.asar archive.`);
 
 if (wantRealHost && !insideElectronHost) {
   assert(fs.statSync(dshExe).isFile(), `Installed DeepSeek Harness.exe required at ${dshExe} for --real-host sentinel check`);

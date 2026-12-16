@@ -1,5 +1,5 @@
 {
-  "note": "门禁套件：只放不依赖真实引擎、客体虚拟机和真实模型的纯 Node 测试。增删请在此处改，不要改 run-gate.mjs。",
+  "note": "默认执行离线回归，部分测试使用配套 Python、求解器和模拟 worker。依赖实装 DSH SDK、真实引擎或仿真的测试放入 extended，可按名称单独运行。",
   "defaultTimeoutSec": 120,
   "tests": [
     {
@@ -56,14 +56,16 @@
       "name": "public-tools",
       "file": "scripts/test_public_tool_catalog.mjs",
       "area": "B 工具目录",
-      "env": "可能依赖已安装的 DSH SDK",
-      "timeoutSec": 240
+      "env": "真实引擎工具验收及生成的 PE 夹具",
+      "timeoutSec": 240,
+      "tier": "extended"
     },
     {
       "name": "host-sdk",
       "file": "scripts/test_host_sdk.mjs",
       "area": "B 宿主 SDK",
-      "env": "可能依赖已安装的 DSH SDK"
+      "env": "实装 DSH SDK，可用 IG5_TEST_ASAR 指定已核验的 app.asar",
+      "tier": "extended"
     },
     {
       "name": "workflow",
@@ -230,7 +232,9 @@
     {
       "name": "debug-integration",
       "file": "scripts/test_debug_integration.mjs",
-      "area": "C 扩展（纯 Node，2026-10-24 实测通过）"
+      "area": "C 扩展 · 真实引擎及调试集成",
+      "tier": "extended",
+      "env": "真实引擎及调试集成"
     },
     {
       "name": "debug-reliability",
@@ -606,12 +610,16 @@
     {
       "name": "x64dbg-cleanup",
       "file": "scripts/test_x64dbg_cleanup.mjs",
-      "area": "C 扩展（纯 Node，2026-10-24 实测通过）"
+      "area": "C 扩展 · 真实调试器进程清理",
+      "tier": "extended",
+      "env": "真实调试器进程清理"
     },
     {
       "name": "x64dbg-features",
       "file": "scripts/test_x64dbg_features.mjs",
-      "area": "C 扩展（纯 Node，2026-10-24 实测通过）"
+      "area": "C 扩展 · 真实调试器能力",
+      "tier": "extended",
+      "env": "真实调试器能力"
     },
     {
       "name": "worker-env",
@@ -778,7 +786,8 @@
       "name": "m2-isolation-sentinel",
       "file": "scripts/test_m2_isolation_sentinel.mjs",
       "area": "M2 受限工具白名单、读写/内部目录分离、CLI 参数路径越界与哨兵负例阻断（宿主 SDK 离线）",
-      "env": "依赖已安装的 DSH SDK"
+      "env": "实装 DSH SDK 与模拟宿主工具，可用 IG5_TEST_ASAR 指定已核验的 app.asar",
+      "tier": "extended"
     },
     {
       "name": "m3-m4-contracts",
@@ -833,7 +842,9 @@
     {
       "name": "m4-unpack-tracedb",
       "file": "scripts/test_m4_unpack_tracedb.mjs",
-      "area": "M4 ARM64 Unicorn bootstrap_unpack 实测与 Android Stalker → tracedb v6 → ig5_ir trace_xdec 闭环"
+      "area": "M4 ARM64 Unicorn bootstrap_unpack 实测与 Android Stalker → tracedb v6 → ig5_ir trace_xdec 闭环",
+      "tier": "extended",
+      "env": "原生仿真集成"
     },
     {
       "name": "xdec-first-class-m5",
@@ -863,7 +874,14 @@
     {
       "name": "v16-features",
       "file": "scripts/test_v16_features.mjs",
-      "area": "v1.6.0 五大支柱：会话共享额度一键解除(clear/extend)、内置 xdec AArch64/Mach-O 零不可用原生反编译、Unicorn W->X + Scylla .ig5iat 自动脱壳、PyInstaller/ASAR 容器解包与双栏 ImHex/熵光谱工作台"
+      "area": "v1.6.0 五大支柱：会话共享额度一键解除(clear/extend)、内置 xdec AArch64/Mach-O 零不可用原生反编译、Unicorn W->X + Scylla .ig5iat 自动脱壳、PyInstaller/ASAR 容器解包与双栏 ImHex/熵光谱工作台",
+      "tier": "extended",
+      "env": "原生反编译和仿真集成"
+    },
+    {
+      "name": "mcp-bridge-regressions",
+      "file": "scripts/test_mcp_bridge_regressions.mjs",
+      "area": "MCP 路径、握手、实例切换、工作台快照与侧栏动作回归"
     }
   ]
 }
