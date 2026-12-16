@@ -53,7 +53,7 @@ import { RootInvestigationStore } from './source/investigation_root.js';
 // 零提示词注入；指导载体 = 工具描述 + 会话流卡片。
 
 const PLUGIN_ID = 'dsh-infinite-gen-5';
-const PLUGIN_VERSION = '1.6.1';
+const PLUGIN_VERSION = '1.6.2';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const WORKER = path.join(HERE, 'worker', 'ig5_worker.py');
 
@@ -590,10 +590,11 @@ function defineIg5Tools(ctx, mgr, cfg) {
         const launchOpen = (job) => {
           mgr.trackJob(job.id, target, label);
           const jobAbort = new AbortController();
+          let settled = false;
           // 后台作业的生命周期属于 job，不继承触发它的工具调用 signal：
           // 工具返回后宿主会 abort 该 signal，worker 启动前的 checkCancelled 会立刻命中
           // ABORT_ERR，表现为「后台分析秒失败：IG5 operation cancelled before execution」。
-          // 取消由 jobAbort + mgr.close + finishJob('killed') 与 job_kill 负责。
+          // 同一路径可能有多个打开请求。只取消当前订阅，由 WorkerManager 回收无人等待的启动。
           const done = detachJobScope(mgr.scope, async () => {
             try {
               const info = await mgr.open(target, auto, {
@@ -602,25 +603,30 @@ function defineIg5Tools(ctx, mgr, cfg) {
                 analysisTimeout: args.analysis_timeout,
                 analysisProfile: args.analysis_profile,
                 onProgress: (p) => {
+                  if (jobAbort.signal.aborted) return;
                   job.updateProgress(formatProgress(p));
                   mgr.noteProgress(target, p, job.id);
                 },
               });
+              if (jobAbort.signal.aborted) return { status: 'killed' };
               const summary = `IG5 ${info.partial ? '分析预算到期，返回部分结果' : '分析完成'}: ${path.basename(info.target ?? target)} · ${info.n_funcs} 函数 · ${info.bits} 位 · ${((info.elapsedMs ?? 0) / 1000).toFixed(1)}s`;
               job.append(summary + '\n', { channel: 'stdout' });
               mgr.finishJob(job.id, 'completed', `${info.partial ? '部分分析 · ' : ''}${info.n_funcs} 函数`);
               return { status: 'completed', detail: `${info.partial ? '部分分析 · ' : ''}${info.n_funcs} 函数`, result: JSON.stringify(dimsOf(info)) };
             } catch (e) {
+              if (jobAbort.signal.aborted) return { status: 'killed' };
               const msg = publicEngineError(e, cfg);
               job.append(`IG5 分析失败: ${msg}\n`, { channel: 'stderr' });
               mgr.finishJob(job.id, 'failed', msg.slice(0, 200));
               return { status: 'failed', detail: msg.slice(0, 200) };
+            } finally {
+              settled = true;
             }
           }, jobAbort.signal);
           return {
             cancel: (reason) => {
+              if (settled || jobAbort.signal.aborted) return;
               jobAbort.abort(reason ?? 'cancelled');
-              mgr.close(target, false, args.engine);
               mgr.finishJob(job.id, 'killed', reason ?? 'cancelled');
             },
             done,

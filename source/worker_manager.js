@@ -20,6 +20,32 @@ import { IMPLEMENTATION_REVISION, IMPLEMENTATION_LOADED_AT } from './implementat
 // 插件根目录(原 index.js 的 HERE)
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
+// Keep launching.get(key) awaitable for queued RPCs. Only the last ig5_open
+// subscriber may abort a shared static launch. A cancelled waiter never owns
+// the session occupying that path, nor any debugger attached to the same file.
+const openSubscribers = new WeakMap();
+function waitForOpen(promise, signal, onProgress) {
+  const launch = openSubscribers.get(promise);
+  const subscriber = { onProgress };
+  launch?.subscribers.add(subscriber);
+  if (!signal) return promise;
+  return new Promise((resolve, reject) => {
+    const abort = () => {
+      launch?.subscribers.delete(subscriber);
+      if (launch?.subscribers.size === 0) launch.controller.abort();
+      reject(Object.assign(new Error('IG5 open cancelled'), { code: 'ABORT_ERR' }));
+    };
+    const settle = fn => value => {
+      signal.removeEventListener('abort', abort);
+      fn(value);
+    };
+    // Observe the underlying promise even when this subscriber has already left.
+    promise.then(settle(resolve), settle(reject));
+    if (signal.aborted) abort();
+    else signal.addEventListener('abort', abort, { once: true });
+  });
+}
+
 // ── Worker 池（小样：1 目标 = 1 Python 进程，JSON-RPC over stdio） ──────────
 export class WorkerManager {
   constructor(cfg) {
@@ -148,7 +174,10 @@ export class WorkerManager {
   async admitSession(key, target, engine, options = {}) {
     const pending = this.admissions.catch(() => {}).then(async () => {
       this.checkCancelled();
-      if (engine !== 'x64dbg' && [...this.sessions.values()].filter((s) => s.engine !== 'x64dbg').length >= this.cfg.maxSessions) await this.closeOldest();
+      if (engine !== 'x64dbg' && [...this.sessions.values()].filter((s) => s.engine !== 'x64dbg').length >= this.cfg.maxSessions) {
+        await this.closeOldest();
+        this.checkCancelled();
+      }
       const session = { key, engine, target: path.resolve(String(target)), proc: null, ready: false,
         pending: new Map(), seq: 0, startedAt: Date.now(), info: null, lastOp: 'launching', lastStage: null,
         progress: null, stderrTail: '', cache: new Map(), dbRevision: 0, queuedOperations: 0, state: 'opening' };
@@ -182,14 +211,21 @@ export class WorkerManager {
   }
 
   async open(target, autoAnalysis = true, options = {}) {
-    const engine = engineId(options.engine || this.scope.getStore()?.engine || this.cfg.defaultEngine || 'reverse');
+    const scope = this.scope.getStore();
+    const engine = engineId(options.engine || scope?.engine || this.cfg.defaultEngine || 'reverse');
     if (engine === 'x64dbg' && !options.internal) throw new Error('Use ig5_dbg backend=x64dbg for runtime execution');
+    if (engine !== 'x64dbg') this.checkCancelled();
     const fresh = options.fresh === true;
     const onProgress = typeof options.onProgress === 'function' ? options.onProgress : null;
     const key = this.sessionKey(target, engine);
     const inflight = this.launching.get(key);
     if (inflight) {
-      await inflight;
+      const abandoned = openSubscribers.get(inflight)?.controller.signal.aborted;
+      try { await (engine === 'x64dbg' ? inflight : waitForOpen(inflight, scope?.signal, onProgress)); }
+      catch (error) {
+        // A new explicit open can arrive while the last cancelled launch drains.
+        if (!abandoned || error?.code !== 'ABORT_ERR' || scope?.signal?.aborted) throw error;
+      }
       return this.open(target, autoAnalysis, options);
     }
     const existing = this.sessions.get(key);
@@ -205,7 +241,9 @@ export class WorkerManager {
     }
     if (existing) this.killSession(key);
 
-    const p = (async () => {
+    const launch = engine !== 'x64dbg' && scope?.signal
+      ? { controller: new AbortController(), subscribers: new Set() } : null;
+    const start = async () => {
       const session = await this.admitSession(key, target, engine, options);
       const proc = session.proc;
 
@@ -303,20 +341,37 @@ export class WorkerManager {
           session.runtime = null; session.controlOwner = null;
         },
       });
-      try { await session.client.waitReady(60_000); }
-      catch (error) { this.killSession(key); throw error; }
+      try {
+        const ready = session.client.waitReady(60_000);
+        await (launch ? waitForOpen(ready, launch.controller.signal) : ready);
+      } catch (error) {
+        if (this.sessions.get(key) === session) this.killSession(key);
+        throw error;
+      }
 
       session.lastOp = 'open';
       session.progress = null;
-      try { session.info = await this.rpc(
-        session,
-        'open',
-        { path: session.target, auto: !!autoAnalysis, fresh, progress: true, database_key: `${engine === 'reverse' && this.cfg.reverseProvider === 'bundled' ? 'reverse-' : ''}${session.projectId}-${session.artifactId}`,
-          ...(options.analysisTimeout !== undefined ? { timeout: options.analysisTimeout } : {}),
-          ...(options.analysisProfile !== undefined ? { analysis_profile: options.analysisProfile } : {}) },
-        this.cfg.openTimeoutMs,
-        onProgress,
-      ); } catch (error) { this.killSession(key); throw error; }
+      try {
+        session.info = await this.rpc(
+          session,
+          'open',
+          { path: session.target, auto: !!autoAnalysis, fresh, progress: true, database_key: `${engine === 'reverse' && this.cfg.reverseProvider === 'bundled' ? 'reverse-' : ''}${session.projectId}-${session.artifactId}`,
+            ...(options.analysisTimeout !== undefined ? { timeout: options.analysisTimeout } : {}),
+            ...(options.analysisProfile !== undefined ? { analysis_profile: options.analysisProfile } : {}) },
+          this.cfg.openTimeoutMs,
+          launch ? payload => {
+            for (const subscriber of launch.subscribers) {
+              try { subscriber.onProgress?.(payload); } catch { /* isolate listeners */ }
+            }
+          } : onProgress,
+        );
+        // The transport removes its abort listener before delivering a reply.
+        // A last cancellation in that gap must not publish an orphan attachment.
+        if (launch) this.checkCancelled();
+      } catch (error) {
+        if (this.sessions.get(key) === session) this.killSession(key);
+        throw error;
+      }
       let attachment;
       try { attachment = this.projects.attachEngine({ projectId: session.projectId, artifactId: session.artifactId,
         engine, sessionId: `${process.pid}-${proc.pid}-${session.startedAt}`, workerPid: proc.pid,
@@ -335,14 +390,17 @@ export class WorkerManager {
         reason: '五代内置 Reverse 核心已启动并打开分析数据库。',
       });
       return { ...session.info, alreadyOpen: false };
-    })();
-
+    };
+    const operation = launch ? this.scope.run({ ...scope, signal: launch.controller.signal }, start) : start();
+    // The operation owns the map entry, even if its first caller leaves early.
+    const p = operation.finally(() => {
+      if (this.launching.get(key) === p) this.launching.delete(key);
+      openSubscribers.delete(p);
+      launch?.subscribers.clear();
+    });
+    if (launch) openSubscribers.set(p, launch);
     this.launching.set(key, p);
-    try {
-      return await p;
-    } finally {
-      this.launching.delete(key);
-    }
+    return launch ? waitForOpen(p, scope.signal, onProgress) : p;
   }
 
   rpc(session, method, params, timeoutMs = this.cfg.requestTimeoutMs, onProgress = null) {
@@ -802,7 +860,7 @@ export class WorkerManager {
 
   finishJob(jobId, state, detail) {
     const rec = this.jobs.get(String(jobId));
-    if (!rec) return;
+    if (!rec || rec.state !== 'running') return;
     rec.state = state;
     rec.detail = detail ?? rec.detail;
     rec.endedAt = Date.now();
