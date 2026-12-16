@@ -109,7 +109,7 @@ async function handleRequest(msg) {
             serverInfo: {
               name: 'ig5-workbench',
               title: '无限五代 IG5 Reverse-Engineering Workbench',
-              version: '1.6.2',
+              version: '1.6.3',
             },
             instructions: initializationInstructions(),
           },

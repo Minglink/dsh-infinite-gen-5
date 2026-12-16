@@ -1,5 +1,7 @@
 # DSH 宿主兼容与验收范围
 
+> **1.6.3（2026-12-17）** 完整重装保留插件目录内已有的 cordis.patch.yml。DSH 0.3.0-rc.3 的工作目录命令包未随当前安装分发。运行隔离检查时，--real-host 仍要求完整工具包。--service-host 另行验证实际文件系统、会话和工作目录服务，经测试适配器调用工作目录服务，报告独立标注。两种检查都不代表桌面 GUI 验收。
+
 > **1.6.2（2026-12-17）** 在隔离目录使用 DSH `0.3.0-rc.3` 的 `app.asar.bak` 进行 SDK 和宿主边界测试。两项均通过。该结果仅覆盖归档中的 SDK 服务。真实桌面 GUI 和原生分析引擎未在本轮运行。运行 `npm run test:sdk` 时可通过 `IG5_TEST_ASAR` 指定已核验的归档。多宿主安装脚本只同步已有 DSH 插件，首装使用便携包中的 `install.bat`。
 
 > **1.6.1 适配（2026-12-15，DSH `0.3.0-rc.2`）**：`package.json` 的 `engines.dsh` 与可选 `peerDependencies["@deepseek-ai/dsh"]` 已更新为 `^0.3.0-rc.2`。真实 Agent 发起的后台 `ig5_open` 保持由 live Agent 持有；浏览器工作台的 `ig5_open`（无模型 turn、无 scoped job controller，且 DSH 0.3 `dsh-jobs-local` 拒绝伪造的静态 `owner`）改由 IG5 本地作业表跟踪异步执行；客户端 `client.js` 新增 `uiConversation` 依赖与 `ConversationViewDefinition(target="ig5", accepts=["ig5"])`，并将导航与徽标打开改为结构化 `ConversationFocus` 对象（同时保留对字符串焦点的解析兼容）；安装/卸载脚本（`install.ps1`、`uninstall.ps1`、`scripts/install_multihost.ps1` 及 `scripts/package_portable.ps1` 生成的 `install.bat` / `uninstall.bat` / `INSTALL.txt`）支持运行时解析 `DSH_HOME` / `IG5_DSH_EXE` / `DSH_NODE_EXECUTABLE` 与运行中进程路径、校验进程已停止后再执行，并清理旧 `plugin_manager/pnpm` 留下的 `SymbolicLink`（含 `Junction` 与悬空链接）。

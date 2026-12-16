@@ -199,7 +199,7 @@
   <div class="topbar">
     <div class="brand">
       <span>🐋 无限五代 IG5</span>
-      <span class="badge ok">v1.6.2 Pro IDE</span>
+      <span class="badge ok">v1.6.3 Pro IDE</span>
       <span id="badge-toolset" class="badge">Core 8</span>
       <span id="badge-sessions" class="badge">0 会话</span>
     </div>
@@ -703,7 +703,7 @@
     try {
       const initRes = await rpcRequest('ui/initialize', {
         protocolVersion: '2026-01-26',
-        appInfo: { name: 'IG5 Workbench', version: '1.6.2' },
+        appInfo: { name: 'IG5 Workbench', version: '1.6.3' },
         appCapabilities: {},
       });
       if (initRes) {
@@ -714,7 +714,7 @@
       await refreshAll();
     } catch {
       // Standalone browser preview fallback
-      state.snapshot = { plugin: 'dsh-infinite-gen-5', version: '1.6.2', toolset: 'core', activeToolCount: 8, approvalPolicy: 'two-step', engines: [], sessions: [] };
+      state.snapshot = { plugin: 'dsh-infinite-gen-5', version: '1.6.3', toolset: 'core', activeToolCount: 8, approvalPolicy: 'two-step', engines: [], sessions: [] };
       updateTopbar();
       render();
     }
