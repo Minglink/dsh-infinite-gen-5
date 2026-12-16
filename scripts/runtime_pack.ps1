@@ -344,12 +344,13 @@ function Test-IG5RuntimeVersion {
     param([string]$AssetVersion, [string]$PluginVersion)
     # 1.1/1.2/1.3 reuse the exact sealed 1.0.0 native engines; 1.4.0+ ships its own
     # verified headless-slim runtime manifest; 1.5.0 accepts exact 1.5.0, 1.4.0 slim, or 1.0.0 full donor;
-    # 1.6.1 is a host/installer compatibility patch and additionally accepts verified 1.0.0, 1.4.0, or 1.6.0 runtimes.
+    # 1.6.2 retains the 1.6.1 donor set and accepts its unchanged 1.6.1 runtime.
     return (
         $AssetVersion -ceq $PluginVersion -or
         ($PluginVersion -cin @('1.1.0','1.2.0','1.3.0') -and $AssetVersion -ceq '1.0.0') -or
         ($PluginVersion -ceq '1.5.0' -and $AssetVersion -cin @('1.0.0','1.4.0')) -or
-        ($PluginVersion -ceq '1.6.1' -and $AssetVersion -cin @('1.0.0','1.4.0','1.6.0'))
+        ($PluginVersion -ceq '1.6.1' -and $AssetVersion -cin @('1.0.0','1.4.0','1.6.0')) -or
+        ($PluginVersion -ceq '1.6.2' -and $AssetVersion -cin @('1.0.0','1.4.0','1.6.0','1.6.1'))
     )
 }
 
@@ -505,6 +506,11 @@ function Assert-IG5PluginSource {
     if ($pkgVer -cin @('1.2.0','1.3.0') -or (Test-IG5VersionAtLeast $pkgVer '1.4.0')) { $required += @('source/delegation_control.js','source/result_artifacts.js','source/function_batches.js','source/capability_catalog.js','source/json_output.js','adapters/ghidra/elf_addresses.py','adapters/ghidra/result_capture.py','docs/RELEASE_1.2.0.md') }
     if ($pkgVer -ceq '1.3.0' -or (Test-IG5VersionAtLeast $pkgVer '1.4.0')) { $required += @('docs/RELEASE_1.3.0.md','source/delegation_execution.js','source/investigation_root.js','source/investigation_assessment.js','source/investigation_verifier.js','source/autonomy_host.js','source/native_rea_bridge.js','source/native_js_static.js','source/native_android_bridge.js','source/analysis_trace_diff.js','source/delegation_messages.js','vendor/rea/rea.mjs','vendor/rea/LICENSE','vendor/rea/provenance.json') }
     if (Test-IG5VersionAtLeast $pkgVer '1.4.0') { $required += @('docs/RELEASE_1.4.0.md','scripts/build_slim_donor.ps1') }
+    if (Test-IG5VersionAtLeast $pkgVer '1.6.2') {
+        $required += @('mcp_server.js','source/mcp_host_bridge.js','source/mcp_workbench_html.js','source/read_only_data_route.js',
+            'source/worker_manager.js','source/implementation_info.js','scripts/install_multihost.ps1','hosts/antigravity/sidecars/ig5_panel/main.mjs',
+            'hosts/antigravity/sidecars/ig5_panel/package.json','hosts/antigravity/plugin.json','.claude-plugin/plugin.json','.mcp.json','docs/RELEASE_1.6.2.md')
+    }
     if (-not $CoreOnly) { $required += 'third_party/sources/manifest.json' }
     foreach ($skill in @('ig5-triage','ig5-deep-dive','ig5-patch-and-sign','ig5-diff','ig5-debug-live','ig5-crypto','ig5-protocol','ig5-reverse-agent')) { $required += "skills/$skill/SKILL.md" }
     foreach ($relative in $required) { if (-not (Test-IG5Path (Resolve-IG5PackPath $Root $relative) Leaf)) { throw "安装源缺少插件文件: $relative" } }

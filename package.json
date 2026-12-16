@@ -1,6 +1,6 @@
 {
   "name": "dsh-infinite-gen-5",
-  "version": "1.6.1",
+  "version": "1.6.2",
   "description": "无限五代（IG5）：一核四端全自动开源逆向工程工作台（DeepSeek Harness / Claude Code / Google Antigravity / OpenAI Codex / MCP），集成 Ghidra、内置 xdec、x64dbg 无头调试、Unicorn 仿真脱壳、PyInstaller/ASAR 解包与 10 标签 Pro RE IDE 工作台。",
   "keywords": [
     "reverse-engineering",
@@ -176,6 +176,7 @@
     "test:bundled-microcode": "python -B scripts/test_ghidra_microcode_analysis.py",
     "test:self-contained": "node scripts/test_self_contained.mjs",
     "test:public-tools": "node scripts/test_public_tool_catalog.mjs",
+    "test:sdk": "node tools/ci/run-gate.mjs host-sdk m2-isolation-sentinel",
     "test:host-sdk": "node scripts/test_host_sdk.mjs",
     "test:kernel": "node scripts/test_kernel_runtime.mjs",
     "test:kernel-jobs": "node scripts/test_kernel_jobs.mjs",
@@ -220,12 +221,12 @@
     "test:flow-pairs": "node --test scripts/test_flow_pair_sampling.mjs",
     "test:flow-pairs-runtime": "node scripts/test_flow_pair_sampling_runtime.mjs",
     "test:review-fixes": "node --test scripts/test_review_fixes.mjs scripts/test_capture_proxy.mjs && \".\\runtimes\\ghidra\\python\\python.exe\" -I -B scripts/test_runtime_policy.py",
-    "test:multihost": "node --test scripts/test_mcp_multihost.mjs"
+    "test:multihost": "node --test scripts/test_mcp_multihost.mjs scripts/test_mcp_bridge_regressions.mjs"
   },
   "dsh": {
     "id": "dsh-infinite-gen-5",
     "name": "无限五代",
-    "version": "1.6.1",
+    "version": "1.6.2",
     "repo": "Minglink/dsh-infinite-gen-5",
     "permissions": "子进程(python worker)、文件写(artifacts)、会话投影、客户端侧栏 tab、全自动逆向修改/调试与显式范围的本地代理",
     "bundle": {
