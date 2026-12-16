@@ -1,6 +1,8 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import path from 'node:path';import os from 'node:os';import {apply} from './evals/fusion/model_guard.mjs';import {modelTasks,judgeModelAnswer,hash} from './evals/fusion/model_cases.mjs';import {runModelAlgorithm} from './evals/fusion/model_algorithm.mjs';
 function fixture(t) {
-  const tempRoot = fs.realpathSync(os.tmpdir());
+  // Windows TEMP may use a short (8.3) alias. Keep a single physical path
+  // across the fixture, worker and the provider's artifact identity checks.
+  const tempRoot = fs.realpathSync.native(os.tmpdir());
   const root = fs.mkdtempSync(path.join(tempRoot, 'ig5-model-boundary-'));
   t.after(() => {
     assert.equal(path.dirname(root), tempRoot);
