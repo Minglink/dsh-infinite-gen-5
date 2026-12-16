@@ -972,7 +972,7 @@ ${mode === 'sidecar' ? '<script src="/preload.js"></script>' : ''}
       try {
         const initRes = await mcpRequest('ui/initialize', {
           protocolVersion: '2026-01-26',
-          appInfo: { name: 'IG5 Workbench', version: '1.6.1' },
+          appInfo: { name: 'IG5 Workbench', version: '1.6.2' },
           appCapabilities: {},
         });
         if (initRes) {

@@ -20,12 +20,15 @@ function resolveSourceBinding() {
 const binding = resolveSourceBinding();
 const repoRoot = binding.repoRoot;
 const { buildFullWorkbenchHtml } = await import(pathToFileURL(path.join(repoRoot, 'source', 'mcp_workbench_html.js')).href);
-const { createIg5McpHost, resolveMultiHostConfig } = await import(pathToFileURL(path.join(repoRoot, 'source', 'mcp_host_bridge.js')).href);
+const { createIg5McpHost, resolveMultiHostConfig, listUiBridges } = await import(pathToFileURL(path.join(repoRoot, 'source', 'mcp_host_bridge.js')).href);
 const { apply } = await import(pathToFileURL(path.join(repoRoot, 'index.js')).href);
 
+// An old binding may have no policy. Do not implicitly grant automatic writes.
+const approvalPolicy = binding.approvalPolicy || process.env.IG5_APPROVAL_POLICY || 'two-step';
 const baseCfg = resolveMultiHostConfig({
   ...(binding.runtimeRoot ? { runtimeRoot: binding.runtimeRoot } : {}),
-  toolset: 'full',
+  bridgeClient: binding.bridgeClient || process.env.IG5_BRIDGE_CLIENT || 'standalone',
+  toolset: binding.toolset || process.env.IG5_TOOLSET || 'core',
   backgroundOpen: false,
 });
 
@@ -35,23 +38,42 @@ function getFallbackHost() {
     fallbackHostPromise = createIg5McpHost({
       applyPlugin: apply,
       cfg: baseCfg,
-      approvalPolicy: 'auto',
+      approvalPolicy,
     });
   }
   return fallbackHostPromise;
 }
 
-function tryProxyLiveBridge(pathname, queryObj = {}, options = {}) {
-  const bridgeFile = path.join(baseCfg.home, 'state', 'mcp-ui-bridge.json');
-  if (!fs.existsSync(bridgeFile)) return Promise.resolve(null);
-  let info;
-  try {
-    info = JSON.parse(fs.readFileSync(bridgeFile, 'utf8'));
-  } catch {
-    return Promise.resolve(null);
+let activeBridgeId;
+async function tryProxyLiveBridge(pathname, queryObj = {}, options = {}) {
+  const method = options.method || 'GET';
+  const candidates = listUiBridges(baseCfg.home, {
+    bridgeClient: baseCfg.bridgeClient, toolset: baseCfg.toolset, approvalPolicy, repoRoot,
+  });
+  const active = candidates.find(item => item.id === activeBridgeId);
+  if (method === 'POST') {
+    const selected = active || candidates[0];
+    if (activeBridgeId !== undefined && (selected?.id ?? null) !== activeBridgeId) {
+      return { status: 409, text: JSON.stringify({ ok: false, code: 'IG5_BRIDGE_CHANGED',
+        error: 'The active IG5 host changed. Refresh the workbench and verify the selected session before submitting.' }) };
+    }
+    activeBridgeId = selected?.id ?? null;
+    // No bridge at submission time is the only case allowing local dispatch.
+    return selected ? proxyOnce(selected, pathname, queryObj, options) : null;
   }
-  if (!info?.port || !info?.token) return Promise.resolve(null);
+  const ordered = active ? [active, ...candidates.filter(item => item !== active)] : candidates;
+  for (const info of ordered) {
+    const result = await proxyOnce(info, pathname, queryObj, options);
+    if (result) {
+      activeBridgeId = info.id;
+      return result;
+    }
+  }
+  activeBridgeId = null;
+  return null;
+}
 
+function proxyOnce(info, pathname, queryObj, options) {
   const method = options.method || 'GET';
   const bodyBuf = options.body !== undefined ? Buffer.from(JSON.stringify(options.body), 'utf8') : null;
   const qs = new URLSearchParams();
@@ -63,6 +85,10 @@ function tryProxyLiveBridge(pathname, queryObj = {}, options = {}) {
   const reqPath = qs.toString() ? `${pathname}?${qs.toString()}` : pathname;
 
   return new Promise((resolve) => {
+    const unavailable = () => resolve(method === 'POST'
+      ? { status: 502, text: JSON.stringify({ ok: false, code: 'IG5_BRIDGE_OUTCOME_UNKNOWN',
+          error: 'IG5 lost the response. The operation may have completed. Check its status before retrying.' }) }
+      : null);
     const headers = { 'x-ig5-bridge-token': info.token };
     if (bodyBuf) {
       headers['content-type'] = 'application/json';
@@ -78,13 +104,15 @@ function tryProxyLiveBridge(pathname, queryObj = {}, options = {}) {
     }, (res) => {
       const chunks = [];
       res.on('data', c => chunks.push(c));
+      res.on('aborted', unavailable);
+      res.on('error', unavailable);
       res.on('end', () => {
         const text = Buffer.concat(chunks).toString('utf8');
         resolve({ status: res.statusCode || 200, text });
       });
     });
-    req.on('timeout', () => { req.destroy(); resolve(null); });
-    req.on('error', () => resolve(null));
+    req.on('timeout', () => { unavailable(); req.destroy(); });
+    req.on('error', unavailable);
     if (bodyBuf) req.write(bodyBuf);
     req.end();
   });

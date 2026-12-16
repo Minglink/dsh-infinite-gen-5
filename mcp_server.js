@@ -70,6 +70,15 @@ if (!noUiBridge) {
   await host.startLoopbackBridge();
 }
 
+function initializationInstructions() {
+  const tools = host.listTools().filter(t => !['ig5_workbench', 'ig5_workbench_data'].includes(t.name));
+  const active = tools.some(t => t.name === 'ig5_dbg') ? 'full' : 'core';
+  const guidance = approvalPolicy === 'auto'
+    ? 'The server is configured for automatic approval.'
+    : 'Respect approval prompts. Obtain explicit user confirmation before resubmitting an operation that requires approval.';
+  return `IG5 Reverse-Engineering Workbench. Active toolset=${active} (${tools.length} IG5 tools). Approval policy=${approvalPolicy}. ${guidance} Use tools/list for the current tool set. Stop any debugger sessions you start when finished.`;
+}
+
 async function handleRequest(msg) {
   if (!msg || typeof msg !== 'object' || msg.jsonrpc !== '2.0') return;
   const { id, method, params } = msg;
@@ -100,9 +109,9 @@ async function handleRequest(msg) {
             serverInfo: {
               name: 'ig5-workbench',
               title: '无限五代 IG5 Reverse-Engineering Workbench',
-              version: '1.6.1',
+              version: '1.6.2',
             },
-            instructions: 'IG5 Reverse-Engineering Workbench (Full-Auto Mode). All 44 tools—including static Ghidra/Reverse analysis, headless x64dbg dynamic debugging (ig5_dbg), Unicorn emulation (ig5_emulate), cross-layer Electron/process/Android observation (ig5_app_observe), patching, and crypto/protocol recovery—execute directly end-to-end without manual approval prompts. Always call ig5_dbg op="stop" to clean up headless debugger sessions when dynamic verification finishes.',
+            instructions: initializationInstructions(),
           },
         });
       }

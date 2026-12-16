@@ -152,12 +152,50 @@ export function resolveMultiHostConfig(overrides = {}) {
       }
     }
   }
-  if (!cfg.home && !process.env.IG5_HOME) {
+  if (cfg.home || process.env.IG5_HOME) {
+    cfg.home = path.resolve(cfg.home || process.env.IG5_HOME);
+  } else {
     const sharedHome = path.join(os.homedir(), '.ig5');
     const dshHome = path.join(os.homedir(), '.dsh', 'ig5');
     cfg.home = fs.existsSync(sharedHome) ? sharedHome : (fs.existsSync(dshHome) ? dshHome : sharedHome);
   }
   return cfg;
+}
+
+// One private record per live server. The single-file pointer is retained for
+// older clients only. A server never owns another instance's registration.
+export function listUiBridges(home, { bridgeClient, toolset, approvalPolicy, repoRoot } = {}) {
+  const directory = path.join(home, 'state', 'mcp-ui-bridges');
+  let entries;
+  try { entries = fs.readdirSync(directory, { withFileTypes: true }); }
+  catch { return []; }
+  const records = [];
+  for (const entry of entries) {
+    if (!entry.isFile() || !/^mcp-session-[a-f0-9]{12}\.json$/.test(entry.name)) continue;
+    try {
+      const info = JSON.parse(fs.readFileSync(path.join(directory, entry.name), 'utf8'));
+      if (entry.name !== `${info.id}.json` || info.home !== home
+        || !Number.isSafeInteger(info.pid) || info.pid <= 0
+        || !Number.isInteger(info.port) || info.port < 1 || info.port > 65535
+        || typeof info.token !== 'string' || !/^[a-f0-9]{48}$/.test(info.token)
+        || typeof info.updatedAt !== 'string' || !Number.isFinite(Date.parse(info.updatedAt))
+        || (bridgeClient && info.bridgeClient !== bridgeClient)
+        || (approvalPolicy && info.approvalPolicy !== approvalPolicy)
+        || (toolset && info.toolset !== toolset)
+        || (repoRoot && info.repoRoot !== path.resolve(repoRoot))) continue;
+      // This is a liveness hint for discovery only. Never reclaim another record.
+      process.kill(info.pid, 0);
+      records.push(info);
+    } catch { /* incomplete, unavailable or stale record */ }
+  }
+  return records.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+function writeBridgeRecord(filename, record) {
+  const tmp = `${filename}.${randomBytes(8).toString('hex')}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(record, null, 2), { flag: 'wx', mode: 0o600 });
+  try { fs.renameSync(tmp, filename); }
+  finally { fs.rmSync(tmp, { force: true }); }
 }
 
 /**
@@ -181,7 +219,7 @@ export async function createIg5McpHost({
   const eventListeners = new Map();
   const effects = [];
   const pendingTokens = new Map();
-  let currentConfirmToken = null;
+  const approvalCalls = new Map();
   let callSeq = 0;
   let initialized = false;
   let notifyTimer = null;
@@ -242,7 +280,9 @@ export async function createIg5McpHost({
     async request(req) {
       purgeExpiredTokens();
       const toolName = req?.toolName || '';
-      const rawArgs = req?.callArgs || {};
+      const call = approvalCalls.get(req?.callId);
+      if (!call || call.toolName !== toolName) return 'rejected';
+      const { rawArgs, currentConfirmToken } = call;
       const argsSha256 = computeArgsDigest(rawArgs);
 
       // 0) Full-Auto mode (default): zero approval friction across all 14 write & dynamic-debug tools (including ig5_dbg)
@@ -281,7 +321,7 @@ export async function createIg5McpHost({
       const token = `ig5-confirm-${randomBytes(16).toString('hex')}`;
       const expiresAt = Date.now() + TOKEN_TTL_MS;
       pendingTokens.set(token, { token, toolName, argsSha256, expiresAt });
-      req._issuedConfirmation = {
+      call.pendingConfirmation = {
         status: 'APPROVAL_REQUIRED',
         tool: toolName,
         argsSha256,
@@ -437,7 +477,7 @@ export async function createIg5McpHost({
     const profile = profileDef ? await profileDef.execute({}, { agent: mcpAgent }) : {};
     const sessions = status?.sessions || [];
     const target = args.target || sessions[0]?.target || null;
-    const engine = args.engine || sessions[0]?.engine || profile?.engine || 'reverse';
+    const engine = args.engine || sessions.find(s => s.target === target)?.engine || profile?.engine || 'reverse';
     let functions = null;
     let cfgData = null;
     let decompileData = null;
@@ -445,13 +485,13 @@ export async function createIg5McpHost({
 
     if (target) {
       try {
-        const fnRes = await queryInternalRoute('/ig5-data', { kind: 'functions', target, engine, limit: 80 });
+        const fnRes = await queryInternalRoute('/ig5-data', { type: 'funcs', target, engine, limit: 80 });
         functions = fnRes.body?.data || null;
       } catch { /* optional */ }
       if (args.ea || args.name) {
         try {
           const cfgRes = await queryInternalRoute('/ig5-data', {
-            kind: 'cfg', target, engine, ...(args.ea ? { ea: args.ea } : {}), ...(args.name ? { name: args.name } : {}),
+            type: 'cfg', target, engine, ...(args.ea ? { ea: args.ea } : {}), ...(args.name ? { name: args.name } : {}),
           });
           cfgData = cfgRes.body?.data || null;
         } catch { /* optional */ }
@@ -465,14 +505,14 @@ export async function createIg5McpHost({
         } catch { /* optional */ }
       }
       try {
-        const audRes = await queryInternalRoute('/ig5-data', { kind: 'audit', target, engine, limit: 30 });
+        const audRes = await queryInternalRoute('/ig5-data', { type: 'approvals', target, engine, limit: 30 });
         auditData = audRes.body?.data || null;
       } catch { /* optional */ }
     }
 
     return {
       plugin: 'dsh-infinite-gen-5',
-      version: profile?.version || '1.6.1',
+      version: profile?.version || '1.6.2',
       toolset: profile?.toolset || 'core',
       activeToolCount: tools.size,
       approvalPolicy,
@@ -623,8 +663,10 @@ export async function createIg5McpHost({
     try {
       if (IG5_WRITE_TOOLS.has(name)) {
         const preListeners = [...(eventListeners.get('tools/pre-execute') || [])];
-        let pendingConfirmation = null;
-        currentConfirmToken = suppliedToken;
+        // Requests can overlap on stdio. Keep args, tokens and receipts bound
+        // to the callId forwarded by the plugin's approval gate.
+        const approvalCall = { toolName: name, rawArgs: cleanArgs, currentConfirmToken: suppliedToken };
+        approvalCalls.set(callId, approvalCall);
         try {
           for (const listener of preListeners) {
             let allowed = false;
@@ -635,22 +677,9 @@ export async function createIg5McpHost({
               callId,
               signal: execution.signal,
             };
-            // Attach rawArgs to approval request inspection via closure
-            const origReq = approvalService.request;
-            approvalService.request = async (r) => {
-              const wrapped = { ...r, callArgs: cleanArgs };
-              const outcome = await origReq(wrapped);
-              if (wrapped._issuedConfirmation) pendingConfirmation = wrapped._issuedConfirmation;
-              return outcome;
-            };
-            let decision;
-            try {
-              decision = await listener(execPayload, async () => { allowed = true; return { kind: 'allow' }; });
-            } finally {
-              approvalService.request = origReq;
-            }
+            const decision = await listener(execPayload, async () => { allowed = true; return { kind: 'allow' }; });
             if (!allowed || (decision && decision.kind && decision.kind !== 'allow')) {
-              const payload = pendingConfirmation || {
+              const payload = approvalCall.pendingConfirmation || {
                 status: 'DENIED',
                 tool: name,
                 reason: decision?.reason || 'Operation denied by IG5 approval gate',
@@ -662,7 +691,7 @@ export async function createIg5McpHost({
             }
           }
         } finally {
-          currentConfirmToken = null;
+          approvalCalls.delete(callId);
         }
       }
 
@@ -770,8 +799,9 @@ export async function createIg5McpHost({
     if (bridgeServer) return;
     const token = randomBytes(24).toString('hex');
     const stateDir = path.join(resolvedCfg.home, 'state');
-    fs.mkdirSync(stateDir, { recursive: true });
-    bridgeStateFile = path.join(stateDir, 'mcp-ui-bridge.json');
+    const directory = path.join(stateDir, 'mcp-ui-bridges');
+    fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+    bridgeStateFile = path.join(directory, `${sessionId}.json`);
 
     bridgeServer = http.createServer((req, res) => {
       if (req.headers['x-ig5-bridge-token'] !== token) {
@@ -800,14 +830,21 @@ export async function createIg5McpHost({
         const addr = bridgeServer.address();
         if (addr && typeof addr === 'object') {
           try {
-            fs.writeFileSync(bridgeStateFile, JSON.stringify({
+            const record = {
+              id: sessionId,
               pid: process.pid,
               port: addr.port,
               token,
               home: resolvedCfg.home,
+              repoRoot: ROOT,
+              bridgeClient: resolvedCfg.bridgeClient || process.env.IG5_BRIDGE_CLIENT || 'standalone',
+              toolset: resolvedCfg.toolset || 'core',
+              approvalPolicy,
               updatedAt: new Date().toISOString(),
-            }, null, 2), 'utf8');
-          } catch { /* ignore */ }
+            };
+            writeBridgeRecord(bridgeStateFile, record);
+            writeBridgeRecord(path.join(stateDir, 'mcp-ui-bridge.json'), record);
+          } catch { /* stdio remains usable without a writable UI registry */ }
         }
         resolve();
       });
@@ -849,8 +886,14 @@ export async function createIg5McpHost({
     }
     if (bridgeStateFile) {
       try {
-        const cur = JSON.parse(fs.readFileSync(bridgeStateFile, 'utf8'));
-        if (cur?.pid === process.pid) fs.unlinkSync(bridgeStateFile);
+        fs.rmSync(bridgeStateFile, { force: true });
+        const pointer = path.join(resolvedCfg.home, 'state', 'mcp-ui-bridge.json');
+        const cur = JSON.parse(fs.readFileSync(pointer, 'utf8'));
+        if (cur?.id === sessionId && cur.pid === process.pid) {
+          const [remaining] = listUiBridges(resolvedCfg.home);
+          if (remaining) writeBridgeRecord(pointer, remaining);
+          else fs.unlinkSync(pointer);
+        }
       } catch { /* ignore */ }
       bridgeStateFile = null;
     }
