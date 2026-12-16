@@ -16,9 +16,16 @@ function Put { param([string]$Path, [string]$Text = 'fixture')
 }
 function Put-Json { param([string]$Path, $Value) Put $Path ($Value | ConvertTo-Json -Depth 12) }
 function Pass { param([string]$Message) $script:passed++; Write-Output "PASS $Message" }
-function Expect-Failure { param([scriptblock]$Action, [string]$Expected)
+function Expect-Failure { param([scriptblock]$Action, [string]$Expected, [switch]$AllowNativeCrc)
     $failed = $false
-    try { & $Action | Out-Null } catch { $failed = $true; Check ($_.Exception.Message.Contains($Expected)) "Expected '$Expected': $($_.Exception.Message)" }
+    try { & $Action | Out-Null } catch {
+        $failed = $true
+        # Newer .NET can catch CRC corruption in ZipArchiveEntry.Read before
+        # the installer's own accumulator sees the offending bytes.
+        $cause = $_.Exception.GetBaseException()
+        $nativeCrc = $AllowNativeCrc -and $cause -is [IO.InvalidDataException] -and $cause.Message -match 'CRC-?32'
+        Check ($nativeCrc -or $_.Exception.Message.Contains($Expected)) "Expected '$Expected': $($_.Exception.Message)"
+    }
     Check $failed "Expected failure: $Expected"
 }
 function New-Zip { param([string]$Path, [object[]]$Rows, [switch]$Stored)
@@ -156,15 +163,44 @@ try {
     Check ((Get-Item -LiteralPath (Join-Path $dsh 'profiles\default\node_modules\dsh-infinite-gen-5')).LinkType -eq 'Junction') 'profile junction missing'
     Pass 'default install carries both runtimes and licenses, preserves other dependencies, excludes caches'
 
+    $bundlePatch = Join-Path $installed 'cordis.patch.yml'
+    $shippedPatch = Join-Path $fixture 'cordis.patch.yml'
+    $shippedHash = Get-IG5Hash $shippedPatch
+    Check ((Get-IG5Hash $bundlePatch) -ceq $shippedHash) 'first install must deploy the shipped bundle patch'
+    $userSettings = "# local settings`r`n- insert:`r`n    - id: dsh-infinite-gen-5`r`n      name: dsh-infinite-gen-5`r`n      config:`r`n        toolset: core`r`n        approvalMode: strict`r`n        projectRoot: D:/自定义项目`r`n"
+    [IO.File]::WriteAllText($bundlePatch, $userSettings, [Text.UTF8Encoding]::new($true))
+    $userHash = Get-IG5Hash $bundlePatch
+    $profilePatch = Join-Path (Split-Path $profilePath) 'cordis.patch.yml'
+    Put $profilePatch "# separate profile settings`n$userSettings"
+    $profilePatchHash = Get-IG5Hash $profilePatch
     Put (Join-Path $installed 'stale.txt')
     $null = Run-Script $install @('-DshRoot',$dsh)
     Check (-not (Test-Path -LiteralPath (Join-Path $installed 'stale.txt'))) 'repeat install retained stale plugin file'
     Check (@(Get-ChildItem -LiteralPath (Join-Path $dsh 'ig5\artifacts') -Directory -Filter 'install-backup-*').Count -eq 1) 'prior plugin backup missing'
     Pass 'repeat installation replaces obsolete files and retains a recoverable prior plugin'
+    $savedPlugin = Get-ChildItem -LiteralPath (Join-Path $dsh 'ig5\artifacts') -Directory -Filter 'install-backup-*'
+    Check ((Get-IG5Hash $bundlePatch) -ceq $userHash) 'reinstall reset local policy, project root or patch encoding'
+    Check ((Get-IG5Hash (Join-Path $savedPlugin.FullName 'cordis.patch.yml')) -ceq $userHash) 'old patch missing from the independent plugin backup'
+    Check ((Get-IG5Hash $shippedPatch) -ceq $shippedHash) 'reinstall touched the source patch'
+    Check ((Get-IG5Hash $profilePatch) -ceq $profilePatchHash) 'reinstall overwrote the separate profile patch'
+    Pass 'first install uses shipped settings; reinstall preserves strict approval, custom keys and original patch bytes in plugin and backup'
 
     Put (Join-Path $installed 'keep.txt')
     $before = [IO.File]::ReadAllText($profilePath)
     $backups = @(Get-ChildItem -LiteralPath (Split-Path $profilePath) -Filter '*.bak-*').Count
+    $patchTarget = Join-Path $testRoot 'patch-link-target'
+    Put (Join-Path $patchTarget 'untouched.txt') 'outside fixture'
+    [IO.File]::Delete($bundlePatch)
+    New-Item -ItemType Junction -Path $bundlePatch -Target $patchTarget | Out-Null
+    try {
+        $null = Run-Script $install @('-DshRoot',$dsh) $false 'regular cordis.patch.yml'
+        Check-NoMutation $dsh $before $backups
+        Check ((Read-IG5Text (Join-Path $patchTarget 'untouched.txt')) -ceq 'outside fixture') 'linked patch target was changed'
+    } finally {
+        [IO.Directory]::Delete($bundlePatch,$false)
+        [IO.File]::WriteAllText($bundlePatch, $userSettings, [Text.UTF8Encoding]::new($true))
+    }
+    Pass 'linked bundle patch is rejected before changing plugin, target or profiles'
     foreach ($critical in @('index.js','adapters/ghidra/worker.py','source/attachment_lease.js','source/audit_history.js','source/patch_export.js','source/history_index.js')) {
         $criticalPath = Join-Path $fixture $critical
         $criticalText = Read-IG5Text $criticalPath
@@ -315,6 +351,17 @@ function New-IG5SourceDistribution {
         Check-NoMutation $sourceDsh $concurrentText $sourceBackups
     } finally { Put $bootstrapPath $bootstrapText; Put $sourceProfile $sourceBefore }
     Pass 'profile edits made during long preparation are preserved and abort before switching the existing plugin'
+
+    $sourcePatch = Join-Path $sourceInstalled 'cordis.patch.yml'
+    $patchBytes = [IO.File]::ReadAllBytes($sourcePatch)
+    $patchRaceHook = $fixtureHook.Replace($sourceProfile.Replace("'","''"),$sourcePatch.Replace("'","''"))
+    Put $bootstrapPath ($bootstrapText + [Environment]::NewLine + $patchRaceHook)
+    try {
+        $null = Run-Script $sourceInstaller @('-DshRoot',$sourceDsh,'-DistributionRoot',$portable,'-Offline') $false 'Bundle patch changed during preparation'
+        Check ((Read-IG5Text $sourcePatch) -ceq $concurrentText) 'installer overwrote a concurrent bundle patch edit'
+        Check-NoMutation $sourceDsh $sourceBefore $sourceBackups
+    } finally { Put $bootstrapPath $bootstrapText; [IO.File]::WriteAllBytes($sourcePatch,$patchBytes) }
+    Pass 'concurrent bundle patch edits abort installation before any plugin or profile replacement'
 
     # A source edit after the donor was checked must not become a new trusted snapshot.
     $coreRaceHook = @'
@@ -547,7 +594,7 @@ function New-IG5SourceDistribution {
         $dataAt = 30 + [BitConverter]::ToUInt16($crcBytes,26) + [BitConverter]::ToUInt16($crcBytes,28)
         $crcBytes[$dataAt] = $crcBytes[$dataAt] -bxor 1
         [IO.File]::WriteAllBytes($corruptCrcZip,$crcBytes)
-        Expect-Failure { Expand-IG5VerifiedZip $corruptCrcZip $corruptCrcExtract } 'ZIP entry integrity mismatch'
+        Expect-Failure { Expand-IG5VerifiedZip $corruptCrcZip $corruptCrcExtract } 'ZIP entry integrity mismatch' -AllowNativeCrc
         Pass 'public entry CRC rejects same-length data corruption independently of the byte budget'
     } else {
         Write-Output 'INFO ZIP entry CRC is unavailable on this .NET runtime; same-length corruption coverage is not claimed. Fixed ZIP SHA-256 and per-file inventories remain required.'
@@ -563,7 +610,7 @@ function New-IG5SourceDistribution {
     [IO.File]::WriteAllBytes($forgedZip,$zipBytes)
     $forgedExtract = Join-Path $testRoot 'forged-extract'
     $forgedExpected = if ($zipCrcSupported) { 'ZIP entry integrity mismatch' } else { 'ZIP expanded byte/time budget exceeded' }
-    Expect-Failure { Expand-IG5VerifiedZip $forgedZip $forgedExtract } $forgedExpected
+    Expect-Failure { Expand-IG5VerifiedZip $forgedZip $forgedExtract } $forgedExpected -AllowNativeCrc:$zipCrcSupported
     Check ((New-Object IO.FileInfo (Join-Path $forgedExtract 'forged.txt')).Length -le 1) 'forged ZIP length allowed excess bytes onto disk'
     Pass 'forged ZIP central-directory length is rejected by actual-byte budget or public CRC, with no excess bytes written'
 
