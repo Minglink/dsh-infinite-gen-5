@@ -882,7 +882,10 @@ export class WorkerManager {
       jobs: [...this.jobs.values()].sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0)),
       activeBudgets: this.coordination?.activeBudgetSummary?.() || { count: 0, items: [] },
       config: { host: this.cfg.host, runtimeSource: Object.fromEntries(['ghidra', 'x64dbg'].map(id => [id, this.cfg[id]?.source || null])), engine: this.cfg.defaultEngine, engines: this.engines(), maxSessions: this.cfg.maxSessions, openTimeoutMs: this.cfg.openTimeoutMs,
-        ...(this.workflow?.snapshot() || { toolset: this.cfg.toolset }) },
+        ...(this.workflow?.snapshot() || { toolset: this.cfg.toolset }),
+        // Report only the resolved workbench mode. A missing/invalid value must
+        // not advertise automatic approval to a disconnected or older client.
+        approvalMode: ['auto', 'strict'].includes(this.cfg.approvalMode) ? this.cfg.approvalMode : null },
     };
   }
 }

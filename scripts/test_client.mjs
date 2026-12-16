@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import test from 'node:test';
 import { runKnowledge } from '../source/knowledge_catalog.js';
+import { WorkerManager } from '../source/worker_manager.js';
 import os from 'node:os';
 import path from 'node:path';
 import { knowledgeHash } from '../source/knowledge_io.js';
@@ -247,6 +248,7 @@ test('audit normalization prefers executed backend evidence and preserves legacy
 test('structure draft serializes target and C declaration without executing a write', () => {
   const declaration = 'struct Packet { char value[32]; };\n// "quoted"';
   const draft = ui.buildStructDraft('C:\\samples\\a.exe', declaration);
+  assert.doesNotMatch(draft, /免审批|全自动/);
   const args = JSON.parse(draft.slice(draft.indexOf('{')));
   assert.equal(args.action, 'define'); assert.equal(args.decl, declaration); assert.equal(args.target, 'C:\\samples\\a.exe'); assert.equal(args.op, undefined);
 });
@@ -691,6 +693,44 @@ test('static reads reject every mismatched outer or worker identity and missing 
     request = () => Promise.resolve({ ok: true, json: async () => envelope });
     await assert.rejects(ui.readData('funcs', 'same.exe', {}, 'reverse', mountedSession), /会话已变化/);
   }
+});
+
+test('function list distinguishes stale reads from empty results, discards old rows and supports retry', async () => {
+  let step = 0, refreshed = 0;
+  const stale = deferred();
+  request = async url => {
+    const query = new URL(url, 'http://test').searchParams;
+    assert.equal(query.get('type'), 'funcs');
+    assert.deepEqual(JSON.parse(query.get('expected_snapshot')), mountedSession);
+    ++step;
+    if (step === 1) return scopedResponse(mountedSession, { funcs: [{ ea: '0x1000', name: 'previous-row' }], total: 1 });
+    if (step === 2) return stale.promise;
+    if (step === 3) return scopedResponse(mountedSession, { funcs: [], total: 0 });
+    if (step === 4) return scopedResponse(mountedSession, { funcs: null });
+    return scopedResponse(mountedSession, { funcs: [{ ea: '0x2000', name: 'new-row' }], total: 1 });
+  };
+  const h = harness(ui.FunctionsView, { target: mountedSession.target, engine: mountedSession.engine,
+    session: mountedSession, onRefreshFeed: () => { refreshed++; } });
+  h.render(); await settle(); row(h.render(), 'previous-row');
+  button(h.tree, '全部函数').props.onClick(); h.render();
+  assert.doesNotMatch(text(h.render()), /previous-row|0 项/);
+  const envelope = await scopedResponse(mountedSession, { funcs: [{ name: 'stale-row', ea: '0x3000' }], total: 1 }).json();
+  envelope.data._ig5.dbRevision--;
+  stale.resolve({ ok: true, json: async () => envelope });
+  await settle();
+  const error = nodes(h.render(), n => n.props.role === 'alert')[0];
+  assert.match(text(error), /函数列表读取失败.*会话已变化/);
+  assert.doesNotMatch(text(h.tree), /previous-row|stale-row|0 项|下一页/);
+  button(h.tree, '刷新并重试').props.onClick(); h.render(); await settle();
+  assert.match(text(h.render()), /0 项/);
+  assert.doesNotMatch(text(h.tree), /读取失败|刷新并重试/);
+  button(h.tree, '仅用户代码').props.onClick(); h.render(); await settle();
+  assert.match(text(h.render()), /函数列表格式无效/);
+  button(h.tree, '刷新并重试').props.onClick(); h.render(); await settle();
+  row(h.render(), 'new-row');
+  assert.equal(refreshed, 2);
+  assert.equal(step, 5);
+  h.unmount();
 });
 
 test('pre-request reopen cannot paint a new attachment into a view with the old feed', async () => {
@@ -1335,6 +1375,38 @@ test('automatic analysis preserves scan errors after empty or successful functio
     assert.match(recovered, /扫描完成/);
     assert.doesNotMatch(recovered, /部分完成|scan unavailable/);
     h.unmount();
+  }
+});
+
+test('jobs feed and all approval labels follow the host mode, including missing or invalid values', async t => {
+  let tick, mode;
+  const oldTimer = sandbox.setTimeout;
+  sandbox.setTimeout = fn => { tick = fn; return null; };
+  const h = harness(ui.Workbench);
+  t.after(() => { h.unmount(); sandbox.setTimeout = oldTimer; });
+  request = async url => {
+    assert.equal(url, '/ig5-jobs');
+    const data = WorkerManager.prototype.snapshot.call({
+      cfg: { approvalMode: mode, toolset: 'full' }, status: () => [], engines: () => [], jobs: new Map(),
+    });
+    assert.equal(data.config.approvalMode, ['strict', 'auto'].includes(mode) ? mode : null);
+    if (mode === undefined) delete data.config.approvalMode; // previous hosts omit this field
+    return { json: async () => data };
+  };
+  h.render(); await settle();
+  nodes(h.render(), n => n.props.onSelectTab)[0].props.onSelectTab('tools');
+  for (const [value, expected] of [[undefined, '审批策略未知'], ['auto', '全自动模式'], ['strict', '严格审批'], ['other', '审批策略未知']]) {
+    mode = value;
+    tick(); await settle();
+    const tree = h.render();
+    for (const view of [ui.QuickActionBar, ui.OverviewCard, ui.ToolsMatrixView]) {
+      const child = harness(view, nodes(tree, n => n.type === view)[0].props);
+      const rendered = text(child.render());
+      assert.ok(rendered.includes(expected), view.name + ' ' + value);
+      if (value !== 'auto') assert.doesNotMatch(rendered, /免审批|全自动模式|可直接提交操作/);
+      if (value === 'strict' && view === ui.ToolsMatrixView) assert.match(rendered, /禁止直接执行/);
+      child.unmount();
+    }
   }
 });
 
