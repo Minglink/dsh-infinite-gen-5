@@ -1,5 +1,5 @@
 // 门禁测试入口（npm test）。
-// 按 gate.json 顺序逐项运行，报告 pass / fail / timeout / missing；任何一项不是 pass 就以非 0 退出。
+// 按 gate.json 顺序逐项运行，报告 pass / fail / timeout / missing / skipped / partial；任何一项不是 pass 就以非 0 退出。
 // 用法：node tools/ci/run-gate.mjs [名称...] [--json 输出路径]
 // 说明：这里只放纯 Node、不依赖真实引擎和客体虚拟机的测试；需要真实环境的验收单独运行，不在此处。
 // 选项：--tier core|all（默认 core；extended 层的测试可能依赖本机 runtime）、--jobs N（并行数，默认 4）。
@@ -51,6 +51,11 @@ function runOne(t) {
       let status = 'pass';
       if (timedOut) status = 'timeout';
       else if (spawnError || code !== 0) status = 'fail';
+      else if (t.tier === 'extended') {
+        // Only a successful child can report incomplete coverage. Never downgrade a failure.
+        const coverage = /^IG5_GATE_COVERAGE=(skipped|partial)\r?$/m.exec(out);
+        if (coverage) status = coverage[1];
+      }
       const tail = out.trim().split(/\r?\n/).slice(-15).join('\n');
       console.log(`${status.toUpperCase().padEnd(8)} ${t.name}  ${seconds}s`);
       if (status !== 'pass') console.log(tail.split('\n').map((l) => `    | ${l}`).join('\n'));
@@ -72,7 +77,7 @@ await Promise.all(Array.from({ length: Math.min(jobs, selected.length) }, async 
 const results = slots.filter(Boolean);
 
 const count = (s) => results.filter((x) => x.status === s).length;
-const summary = { total: results.length, pass: count('pass'), fail: count('fail'), timeout: count('timeout'), missing: count('missing') };
-console.log(`\n门禁结果：${summary.pass}/${summary.total} 通过，失败 ${summary.fail}，超时 ${summary.timeout}，缺失 ${summary.missing}`);
+const summary = { total: results.length, pass: count('pass'), fail: count('fail'), timeout: count('timeout'), missing: count('missing'), skipped: count('skipped'), partial: count('partial') };
+console.log(`\n门禁结果：${summary.pass}/${summary.total} 通过，失败 ${summary.fail}，超时 ${summary.timeout}，缺失 ${summary.missing}，跳过 ${summary.skipped}，部分覆盖 ${summary.partial}`);
 if (jsonOut) writeFileSync(jsonOut, JSON.stringify({ at: new Date().toISOString(), summary, results }, null, 2), 'utf8');
 process.exit(summary.pass === summary.total && summary.total > 0 ? 0 : 1);

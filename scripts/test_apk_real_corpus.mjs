@@ -18,6 +18,11 @@ const directory = path.join(root, 'derived');
 const apks = fs.existsSync(directory) ? fs.readdirSync(directory).filter(name => name.endsWith('.apk')).sort().map(name => path.join(directory, name)) : [];
 const skip = !apks.length ? `real APK corpus not found at ${directory}` : false;
 if (skip) console.log('SKIPPED:', skip);
+// The parent gate normally sees only a zero exit code when node:test skips a suite.
+test.after(() => {
+  if (skip) console.log('IG5_GATE_COVERAGE=skipped');
+  else if (!tools) console.log('IG5_GATE_COVERAGE=partial');
+});
 
 test('every real APK is analysed without errors, anomalies or budget hits', { skip }, () => {
   assert.ok(apks.length >= 10, `expected the corpus APKs, found ${apks.length}`);

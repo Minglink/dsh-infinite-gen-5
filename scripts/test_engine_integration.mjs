@@ -67,7 +67,7 @@ try {
   for (const dispose of effects.splice(0).reverse()) await dispose();
   tools.clear();
 
-  apply(ctx, { toolset: 'full', artifactDir: path.join(scratch, 'cross'), requestTimeoutMs: 120000 });
+  apply(ctx, { toolset: 'full', approvalMode: 'strict', artifactDir: path.join(scratch, 'cross'), requestTimeoutMs: 120000 });
   const reverse = await call('ig5_open', { path: target, engine: 'reverse', background: false });
   const ghidra = await call('ig5_open', { path: target, engine: 'ghidra', background: false });
   assert.equal(reverse.artifactId, ghidra.artifactId); assert.equal(reverse.projectId, ghidra.projectId);

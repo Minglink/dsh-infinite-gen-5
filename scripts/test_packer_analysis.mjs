@@ -15,3 +15,5 @@ const run = spawnSync(python, ["-I", "-B", "-X", "utf8", path.join(root, "script
 process.stdout.write(run.stdout || ""); process.stderr.write((run.stderr || "").split("\n").filter(line => !/ResourceWarning|tracemalloc|unclosed file/.test(line)).join("\n"));
 assert.equal(run.status, 0, `packing analysis tests failed (exit ${run.status})`);
 assert.match(run.stdout, /"engine": "ghidra"/, "the real-engine acceptance must have run");
+// unittest returns zero even if the optional corpus checks were unavailable.
+if (/^OK \(skipped=[1-9]\d*\)\s*$/m.test(run.stderr || '')) console.log('IG5_GATE_COVERAGE=partial');

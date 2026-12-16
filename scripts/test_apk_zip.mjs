@@ -50,9 +50,13 @@ test('non-ZIP, truncated and out-of-range inputs are refused with a code', () =>
   assert.equal(codeOf(() => ZipArchive.open(root)), 'ZIP_INPUT', 'a directory');
 });
 
-test('symbolic links are refused', { skip: process.platform === 'win32' ? 'creating symlinks needs elevation on Windows' : false }, () => {
+test('symbolic links are refused', (t) => {
   const file = write(buildZip([{ name: 'a', data: 'x' }])), link = path.join(root, 'link.zip');
-  fs.symlinkSync(file, link);
+  try { fs.symlinkSync(file, link, 'file'); }
+  catch (error) {
+    if (process.platform === 'win32' && ['EPERM', 'EACCES'].includes(error.code)) return t.skip('Windows denied symlink creation');
+    throw error;
+  }
   assert.equal(codeOf(() => ZipArchive.open(link)), 'ZIP_INPUT');
 });
 

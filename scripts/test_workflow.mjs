@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { builtinModules } from 'node:module';
 import { pathToFileURL } from 'node:url';
+import { ALL_TOOLS } from './fixtures/tool_classification.mjs';
 import { CORE_TOOL_NAMES, installWorkflow } from '../workflow.js';
 import { autonomyStatus } from '../source/autonomy_status.js';
 
@@ -97,17 +98,9 @@ function createHost(initial = ['tools', 'skills', 'commands']) {
 
 function fixtures() {
   const calls = [];
-  const names = [...CORE_TOOL_NAMES,
-    'ig5_xrefs', 'ig5_calls', 'ig5_bytes', 'ig5_search', 'ig5_listing', 'ig5_scan',
-    'ig5_export_diff', 'ig5_cfg', 'ig5_slice', 'ig5_fingerprint', 'ig5_stack',
-    'ig5_switches', 'ig5_vtables', 'ig5_microcode', 'ig5_bindiff', 'ig5_ir',
-    'ig5_crypto', 'ig5_protocol', 'ig5_package', 'ig5_capture', 'ig5_capture_control',
-    'ig5_workspace', 'ig5_recovery',
-    'ig5_rename', 'ig5_patch_bytes', 'ig5_comment', 'ig5_analyze', 'ig5_set_type',
-    'ig5_undo', 'ig5_run_idapython', 'ig5_dbg', 'ig5_struct', 'ig5_switch_repair',
-    'ig5_emulate', 'ig5_sync',
-  ];
-  assert.equal(names.length, 43, 'fixture mirrors the full product catalog');
+  const names = [...CORE_TOOL_NAMES, ...ALL_TOOLS.filter(name => !CORE_TOOL_NAMES.includes(name))];
+  assert.deepEqual(new Set(names), new Set(ALL_TOOLS));
+  assert.equal(names.length, 44, 'fixture mirrors the full product catalog');
   const definitions = names.map((name) => ({
     name,
     description: 'fixture ' + name,
@@ -153,7 +146,7 @@ for (const skill of host.entries.skills.values()) {
 
 controller.setToolset('full');
 assert.equal(host.entries.tools.size, fixture.definitions.length);
-assert.equal(host.entries.tools.size, 43);
+assert.equal(host.entries.tools.size, ALL_TOOLS.length);
 assert.ok(host.entries.tools.has('ig5_crypto') && host.entries.tools.has('ig5_protocol'), 'full includes both data analysis lanes');
 assertSchemas(host.entries.tools);
 const changes = host.toolChanges();
@@ -278,7 +271,7 @@ const future = createHost();
 const futureFixture = fixtures();
 const extension = { ...futureFixture.definitions[0], name: 'ig5_future_read' };
 const futureController = installWorkflow(future.ctx, { cfg: { toolset: 'full' }, mgr: futureFixture.mgr, definitions: [...futureFixture.definitions, extension] });
-assert.equal(future.entries.tools.size, 44, 'full remains catalog-driven rather than hard-coding the current count');
+assert.equal(future.entries.tools.size, ALL_TOOLS.length + 1, 'full remains catalog-driven rather than hard-coding the current count');
 assert.ok(future.entries.tools.has(extension.name));
 await futureController.dispose();
 await future.ctx.dispose();
@@ -331,14 +324,14 @@ function scopedHost(existing = []) {
   assert.equal(controller.snapshot({ agent: a }).toolsetScope, 'agent'); assert.equal(controller.getToolset(a), 'core');
   assert.throws(() => controller.setToolset('full'), { code: 'AGENT_SCOPE_REQUIRED' });
   controller.setToolset('full', { agent: a });
-  assert.equal(host.registry.schemas(a).length, 43); assert.equal(host.registry.schemas(b).length, 8); assert.equal(host.registry.schemas().length, 8);
+  assert.equal(host.registry.schemas(a).length, ALL_TOOLS.length); assert.equal(host.registry.schemas(b).length, 8); assert.equal(host.registry.schemas().length, 8);
   assert(host.registry.get('ig5_crypto', a)); assert.equal(host.registry.get('ig5_crypto', b), undefined);
   assert.equal((await host.registry.execute({ name: 'ig5_crypto', agent: a, arguments: {} })).isError, undefined);
   assert.equal((await host.registry.execute({ name: 'ig5_crypto', agent: b, arguments: {} })).isError, true);
   controller.setToolset('full', b); controller.setToolset('core', a.ctx);
-  assert.equal(host.registry.schemas(a).length, 8); assert.equal(host.registry.schemas(b).length, 43);
+  assert.equal(host.registry.schemas(a).length, 8); assert.equal(host.registry.schemas(b).length, ALL_TOOLS.length);
   host.failScoped('ig5_patch_bytes'); assert.throws(() => controller.setToolset('full', a), /registration failed/);
-  assert.equal(host.registry.schemas(a).length, 8); assert.equal(host.registry.schemas(b).length, 43); assert.equal(controller.getToolset(a), 'core'); host.failScoped();
+  assert.equal(host.registry.schemas(a).length, 8); assert.equal(host.registry.schemas(b).length, ALL_TOOLS.length); assert.equal(controller.getToolset(a), 'core'); host.failScoped();
   const command = host.entries.commands.get('ig5');
   assert.equal((await command.handler({ rawInput: 'toolset full', agent: a })).kind, 'success');
   assert.equal((await command.handler({ rawInput: 'toolset core', agent: a })).kind, 'success'); assert.equal(controller.getToolset(b), 'full');
@@ -346,7 +339,7 @@ function scopedHost(existing = []) {
   assert.throws(() => controller.setToolset('full', fake), /scoped context/); assert.equal(host.entries.tools.size, 8);
   await a.dispose(); assert.throws(() => controller.setToolset('full', a), /disposed/);
   const replacement = host.agent('agent-A'); await host.emit('agent/created', { agent: replacement }); controller.setToolset('full', replacement);
-  await host.emit('agent/disposed', { agent: a }); assert.equal(host.registry.schemas(replacement).length, 43, 'same-id stale disposal cannot affect replacement');
+  await host.emit('agent/disposed', { agent: a }); assert.equal(host.registry.schemas(replacement).length, ALL_TOOLS.length, 'same-id stale disposal cannot affect replacement');
   await controller.dispose(); assert.equal(host.registry.schemas(b).length, 0); assert.equal(host.registry.schemas(replacement).length, 0);
   for (const handlers of host.listeners.values()) assert.equal(handlers.size, 0);
   await host.ctx.dispose();
@@ -355,8 +348,8 @@ function scopedHost(existing = []) {
 {
   const existing = [], host = scopedHost(existing), data = fixtures(), a = host.agent('existing'); existing.push(a);
   const controller = installWorkflow(host.ctx, { cfg: { toolset: 'full' }, mgr: data.mgr, definitions: data.definitions });
-  assert.equal(host.registry.schemas().length, 8); assert.equal(host.registry.schemas(a).length, 43);
-  const b = host.agent('late'); await host.emit('agent/created', { agent: b }); assert.equal(host.registry.schemas(b).length, 43);
+  assert.equal(host.registry.schemas().length, 8); assert.equal(host.registry.schemas(a).length, ALL_TOOLS.length);
+  const b = host.agent('late'); await host.emit('agent/created', { agent: b }); assert.equal(host.registry.schemas(b).length, ALL_TOOLS.length);
   controller.setToolset('core', a); await host.emit('agent/created', { agent: a }); assert.equal(controller.getToolset(a), 'core');
   await host.ctx.dispose(); assert.equal(host.locals.get(a.ctx).size, 0); assert.equal(host.locals.get(b.ctx).size, 0);
   await controller.dispose(); console.log('PASS full defaults initialize existing/new agents and owner unload removes agent-owned schemas');
@@ -365,7 +358,7 @@ function scopedHost(existing = []) {
 // Read the installed archive without changing the host. Only pure JS/JSON
 // dependency files are copied to a bounded temporary tree for real registry tests.
 async function installedRegistry() {
-  const asar = process.env.IG5_DSH_ASAR || (process.platform === 'win32' ? path.join(process.env.LOCALAPPDATA || '', 'Programs', 'DeepSeek Harness', 'resources', 'app.asar') : '');
+  const asar = process.env.IG5_DSH_ASAR || process.env.IG5_TEST_ASAR || (process.platform === 'win32' ? path.join(process.env.LOCALAPPDATA || '', 'Programs', 'DeepSeek Harness', 'resources', 'app.asar') : '');
   if (!asar || !fs.existsSync(asar)) { console.log('SKIP real DSH registry: installed app archive unavailable (set IG5_DSH_ASAR)'); return; }
   const fd = fs.openSync(asar, 'r'), first = Buffer.alloc(8); fs.readSync(fd, first, 0, 8, 0);
   const headerSize = first.readUInt32LE(4); assert(headerSize > 8 && headerSize <= 16 * 1024 * 1024);
@@ -444,7 +437,7 @@ async function installedRegistry() {
     removeScopedGoal();
     const listTools = scope => (typeof context.tools.schemas === 'function' ? context.tools.schemas(scope) : context.tools.getAll(scope));
     controller.setToolset('full', a);
-    assert.equal(listTools().length, 8); assert.equal(listTools(a).length, 43); assert.equal(listTools(b).length, 8);
+    assert.equal(listTools().length, 8); assert.equal(listTools(a).length, ALL_TOOLS.length); assert.equal(listTools(b).length, 8);
     assert(context.tools.get('ig5_crypto', a)); assert.equal(context.tools.get('ig5_crypto', b), undefined);
     const run = async agent => {
       if (usesBatchExecute) {
@@ -459,15 +452,15 @@ async function installedRegistry() {
     };
     assert.equal((await run(a)).isError, false); assert.match((await run(b)).content[0].text, /unknown tool/i);
     controller.setToolset('full', b); controller.setToolset('core', a);
-    assert.equal(listTools(a).length, 8); assert.equal(listTools(b).length, 43);
+    assert.equal(listTools(a).length, 8); assert.equal(listTools(b).length, ALL_TOOLS.length);
     const collision = a.ctx.tools.register(data.definitions.find(tool => tool.name === 'ig5_patch_bytes'));
     assert.throws(() => controller.setToolset('full', a), /already registered/);
-    assert.equal(listTools(a).length, 9); assert.equal(context.tools.get('ig5_crypto', a), undefined); assert.equal(listTools(b).length, 43);
+    assert.equal(listTools(a).length, 9); assert.equal(context.tools.get('ig5_crypto', a), undefined); assert.equal(listTools(b).length, ALL_TOOLS.length);
     collision();
     await owner.dispose(); assert.equal(listTools(a).length, 0); assert.equal(listTools(b).length, 0);
     let reloaded;
     const nextOwner = context.plugin(Object.assign(inner => { reloaded = installWorkflow(inner, { cfg: {}, mgr: data.mgr, definitions: data.definitions }); }, { inject: ['tools'] })); await nextOwner;
-    reloaded.setToolset('full', b); assert.equal(listTools(b).length, 43); assert.equal(listTools(a).length, 8);
+    reloaded.setToolset('full', b); assert.equal(listTools(b).length, ALL_TOOLS.length); assert.equal(listTools(a).length, 8);
     await nextOwner.dispose(); assert.equal(listTools(b).length, 0);
     console.log('PASS installed DSH Tools actual schema/get/execute isolation, duplicate rollback and owner reload (' + copied.size + ' dependency packages)');
   } finally {
@@ -476,4 +469,4 @@ async function installedRegistry() {
   }
 }
 await installedRegistry();
-console.log('IG5 workflow: Core8/Full43, legacy compatibility, agent scope isolation, safe commands, eight skills, registration rollback, and disposal passed.');
+console.log('IG5 workflow: Core8/Full44, legacy compatibility, agent scope isolation, safe commands, eight skills, registration rollback, and disposal passed.');

@@ -49,7 +49,7 @@ try {
   // endpoint/API content to correlate with what the proxy actually observed.
   delivered = Buffer.concat([fixture.image, Buffer.from(`\0${endpoint}\0IG5-Correlate/1.0\0WinHttpOpen\0`)]);
   apply(ctx, { artifactDir: path.join(scratch, 'artifacts'), projectRoot: path.join(scratch, 'projects'),
-    toolset: 'full', reverseProvider: 'bundled', defaultEngine: 'reverse', backgroundOpen: false,
+    toolset: 'full', approvalMode: 'strict', reverseProvider: 'bundled', defaultEngine: 'reverse', backgroundOpen: false,
     requestTimeoutMs: 120000, openTimeoutMs: 180000 });
   assert.equal(definitions.size, 44);
   const session = await call('ig5_capture_control', { action: 'start', scope: [base], port: 0 });
