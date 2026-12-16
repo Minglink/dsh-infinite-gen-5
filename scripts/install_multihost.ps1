@@ -18,13 +18,14 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$RepoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $McpServerPath = (Join-Path $RepoRoot 'mcp_server.js').Replace('\', '/')
 
 if (-not (Test-Path -LiteralPath (Join-Path $RepoRoot 'mcp_server.js'))) {
     throw "Cannot locate mcp_server.js under $RepoRoot"
 }
 
+$RuntimeExplicit = -not [string]::IsNullOrWhiteSpace($RuntimeRoot)
 $ResolvedRuntime = $RuntimeRoot
 if (-not $ResolvedRuntime) {
     $Candidates = @(
@@ -40,7 +41,17 @@ if (-not $ResolvedRuntime) {
     }
 }
 
-$NormalizedTargets = @($Targets | ForEach-Object { $_.Split(',') } | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ })
+# Resolve caller-relative locations before mixing PowerShell and .NET file I/O.
+if ($ClaudeConfigPath) { $ClaudeConfigPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ClaudeConfigPath) }
+if ($ClaudeHome) { $ClaudeHome = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ClaudeHome) }
+if ($CodexHome) { $CodexHome = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($CodexHome) }
+if ($AntigravityPluginsDir) { $AntigravityPluginsDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($AntigravityPluginsDir) }
+
+$NormalizedTargets = @($Targets | ForEach-Object { $_.Split(',') } | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ } | Select-Object -Unique)
+foreach ($name in $NormalizedTargets) {
+    if ($name -notin @('antigravity', 'claude', 'codex', 'dsh', 'all')) { throw "Unsupported target '$name'." }
+}
+if ('all' -in $NormalizedTargets) { $NormalizedTargets = @('all') }
 
 $DshOverrides = [ordered]@{}
 if ($PSBoundParameters.ContainsKey('Toolset')) { $DshOverrides['toolset'] = $Toolset }
@@ -48,16 +59,45 @@ if ($PSBoundParameters.ContainsKey('ApprovalPolicy')) {
     $DshOverrides['approvalMode'] = if ($ApprovalPolicy -eq 'auto') { 'auto' } else { 'strict' }
 }
 
+# Windows PowerShell can silently stringify nested JSON and coerce dates. Send
+# the unparsed text and only explicitly supplied preferences to the Node helper.
+function Get-IG5McpUpdate {
+    param([hashtable]$Request)
+    $node = Get-Command node -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $node) { throw 'Node.js is required to install IG5 MCP hosts. No configuration was written.' }
+    $helper = Join-Path $PSScriptRoot 'merge_mcp_config.mjs'
+    if (-not (Test-Path -LiteralPath $helper -PathType Leaf)) { throw "Missing MCP configuration helper: $helper" }
+    $Request.server = $McpServerPath
+    $Request.root = $RepoRoot.Replace('\', '/')
+    $Request.runtime = ([string]$ResolvedRuntime).Replace('\', '/')
+    $Request.runtimeExplicit = $RuntimeExplicit
+    if ($DshOverrides.Contains('toolset')) { $Request.toolset = $Toolset.ToLowerInvariant() }
+    if ($DshOverrides.Contains('approvalMode')) { $Request.approvalPolicy = $ApprovalPolicy.ToLowerInvariant() }
+    $json = ConvertTo-Json -InputObject $Request -Depth 5 -Compress
+    $payload = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($json))
+    $response = $payload | & $node.Source $helper
+    if ($LASTEXITCODE -ne 0 -or -not $response) { throw "Cannot safely merge $($Request.host) configuration." }
+    [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($response)) | ConvertFrom-Json
+}
+
+function Read-IG5McpConfig {
+    param([string]$Path)
+    if (-not (Test-Path -LiteralPath $Path)) { return '' }
+    $text = [IO.File]::ReadAllText($Path, [Text.UTF8Encoding]::new($false, $true))
+    if (-not $text.Trim()) { throw "Empty JSON configuration file: $Path" }
+    return $text
+}
+
 # Write a complete replacement in the same directory. A second update must
 # never destroy the backup from the first update.
 function Set-IG5ConfigText {
     param([string]$Path, [string]$Original, [string]$Updated)
-    if ($Original -ceq $Updated) { return }
+    if ([string]::Equals($Original, $Updated, [StringComparison]::Ordinal)) { return }
     $tmp = "$Path.tmp-ig5-$([Guid]::NewGuid().ToString('N'))"
     try {
         [IO.File]::WriteAllText($tmp, $Updated, [Text.UTF8Encoding]::new($false))
         if ([IO.File]::Exists($Path)) {
-            if ([IO.File]::ReadAllText($Path, [Text.UTF8Encoding]::new($false, $true)) -cne $Original) {
+            if (-not [string]::Equals([IO.File]::ReadAllText($Path, [Text.UTF8Encoding]::new($false, $true)), $Original, [StringComparison]::Ordinal)) {
                 throw "Configuration changed during update: $Path"
             }
             $backup = "$Path.bak-ig5"
@@ -111,30 +151,59 @@ function Update-IG5CodexToml {
     $envHeader = '^[ \t]*\[[ \t]*' + $server + '[ \t]*\.[ \t]*(?:env|"env"|''env'')[ \t]*\][ \t]*(?:#[^\r\n]*)?\r?\n?$'
     $statements = @(Get-IG5TomlStatements $Text)
     $envTable = @($statements -cmatch $envHeader).Count -gt 0
-    $entries = @("IG5_TOOLSET = `"$Toolset`"", "IG5_APPROVAL_POLICY = `"$ApprovalPolicy`"")
-    if ($ResolvedRuntime) { $entries += "IG5_RUNTIME_ROOT = `"$($ResolvedRuntime.Replace('\', '/'))`"" }
-    $settings = @('command = "node"', "args = [`"$McpServerPath`", `"--toolset`", `"$Toolset`"]")
-    $managedKey = '["'']?IG5_(?:TOOLSET|APPROVAL_POLICY' + $(if ($ResolvedRuntime) { '|RUNTIME_ROOT' }) + ')["'']?[ \t]*='
-    if (-not $envTable) {
-        $inServer = $false
-        foreach ($line in $statements) {
-            if ($line -cmatch '^[ \t]*\[') { $inServer = $line -cmatch $header }
-            if (-not $inServer) { continue }
-            if ($line -cmatch '^[ \t]*["'']?env["'']?[ \t]*\.') {
-                throw 'Cannot safely merge dotted env keys. Use an inline or separate TOML env table.'
-            }
-            if ($line -cmatch '^[ \t]*["'']?env["'']?[ \t]*=') {
-                if ($line -cnotmatch '^[ \t]*["'']?env["'']?[ \t]*=[ \t]*\{(.*)\}[ \t]*(?:#[^\r\n]*)?\r?\n?$') {
-                    throw 'Cannot safely merge this Codex env value. No configuration was written.'
-                }
-                $fields = Get-IG5TomlStatements $Matches[1] -InlineFields
-                foreach ($field in $fields) {
-                    $trimmed = $field.Trim().TrimEnd(',').TrimEnd()
-                    if ($trimmed -and $trimmed -cnotmatch ('^' + $managedKey)) { $entries += $trimmed }
-                }
-            }
+    $request = @{ host = 'codex'; managedEnv = @{} }
+    $custom = @()
+    $managedKey = '["'']?(IG5_(?:TOOLSET|APPROVAL_POLICY|RUNTIME_ROOT))["'']?[ \t]*='
+    $existingRuntime = $null
+    $inServer = $false
+    $inEnv = $false
+    $inlineSeen = $false
+    if (@($statements -cmatch $envHeader).Count -gt 1) { throw 'Duplicate IG5 env tables in config.toml.' }
+    foreach ($line in $statements) {
+        if ($line -cmatch '^[ \t]*\[') {
+            $inServer = $line -cmatch $header
+            $inEnv = $line -cmatch $envHeader
+            continue
         }
-        $settings += 'env = { ' + ($entries -join ', ') + ' }'
+        if ($inServer -and $line -cmatch '(?s)^[ \t]*["'']?args["'']?[ \t]*=(.*)$') {
+            if ($request.ContainsKey('args')) { throw 'Duplicate IG5 args in config.toml.' }
+            $request.args = $Matches[1]
+        }
+        if ($inServer -and $line -cmatch '^[ \t]*["'']?env["'']?[ \t]*\.') {
+            throw 'Cannot safely merge dotted env keys. Use an inline or separate TOML env table.'
+        }
+        if ($inEnv) {
+            $fields = @($line)
+        } elseif ($inServer -and $line -cmatch '^[ \t]*["'']?env["'']?[ \t]*=') {
+            if ($envTable -or $inlineSeen -or $line -cnotmatch '^[ \t]*["'']?env["'']?[ \t]*=[ \t]*\{(.*)\}[ \t]*(?:#[^\r\n]*)?\r?\n?$') {
+                throw 'Cannot safely merge this Codex env value. No configuration was written.'
+            }
+            $inlineSeen = $true
+            $fields = @(Get-IG5TomlStatements $Matches[1] -InlineFields)
+        } else { continue }
+        foreach ($field in $fields) {
+            $trimmed = $field.Trim().TrimEnd(',').TrimEnd()
+            if ($trimmed -cmatch ('^' + $managedKey)) {
+                $name = $Matches[1]
+                if ($name -eq 'IG5_RUNTIME_ROOT') {
+                    if ($existingRuntime) { throw 'Duplicate Codex IG5_RUNTIME_ROOT.' }
+                    $existingRuntime = $trimmed
+                    continue
+                }
+                if ($request.managedEnv.ContainsKey($name) -or $trimmed -cnotmatch ('^' + $managedKey + '[ \t]*(["''])([a-z-]+)\2[ \t]*(?:#.*)?$')) {
+                    throw "Cannot safely merge Codex $name. Check for duplicate or malformed settings."
+                }
+                $request.managedEnv[$name] = $Matches[3]
+            } elseif (-not $inEnv -and $trimmed) { $custom += $trimmed }
+        }
+    }
+    $prefs = Get-IG5McpUpdate $request
+    $entries = @("IG5_TOOLSET = `"$($prefs.toolset)`"", "IG5_APPROVAL_POLICY = `"$($prefs.approvalPolicy)`"")
+    if ($existingRuntime -and -not $RuntimeExplicit) { $entries += $existingRuntime }
+    elseif ($ResolvedRuntime) { $entries += "IG5_RUNTIME_ROOT = `"$($ResolvedRuntime.Replace('\', '/'))`"" }
+    $settings = @('command = "node"', "args = $($prefs.args)")
+    if (-not $envTable) {
+        $settings += 'env = { ' + (($entries + $custom) -join ', ') + ' }'
     }
     $output = [Text.StringBuilder]::new()
     $inServer = $false
@@ -220,8 +289,8 @@ function Update-IG5DshPatch {
 }
 
 function Install-IG5Antigravity {
-    $PluginsBase = if ($AntigravityPluginsDir) { $AntigravityPluginsDir } else { Join-Path $HOME '.gemini\config\plugins' }
-    $Dest = Join-Path $PluginsBase 'ig5-workbench'
+    $plan = $plans['antigravity']
+    $update = $plan.update
     New-Item -ItemType Directory -Path $Dest -Force | Out-Null
 
     $TemplateRoot = Join-Path $RepoRoot 'hosts\antigravity'
@@ -238,18 +307,8 @@ function Install-IG5Antigravity {
         Copy-Item -Path (Join-Path $srcSub '*') -Destination $dstSub -Recurse -Force
     }
 
-    # Write source binding for the Antigravity Sidecar UI panel
-    $SidecarDir = Join-Path $Dest 'sidecars\ig5_panel'
-    if (Test-Path -LiteralPath $SidecarDir) {
-        $Binding = [ordered]@{
-            bridgeClient = 'antigravity'
-            toolset = $Toolset
-            approvalPolicy = $ApprovalPolicy
-            repoRoot    = $RepoRoot.Replace('\', '/')
-            runtimeRoot = if ($ResolvedRuntime) { $ResolvedRuntime.Replace('\', '/') } else { '' }
-        }
-        [IO.File]::WriteAllText((Join-Path $SidecarDir 'ig5_source.json'), ($Binding | ConvertTo-Json -Depth 4) + "`n", (New-Object System.Text.UTF8Encoding($false)))
-    }
+    Set-IG5ConfigText $AgyJsonPath $plan.original $update.config
+    Set-IG5ConfigText $BindingPath $plan.oldBinding $update.binding
 
     # Copy all 8 core IG5 skills + /ig5 unified command router skill
     $dstSkills = Join-Path $Dest 'skills'
@@ -262,37 +321,13 @@ function Install-IG5Antigravity {
         }
     }
 
-    $envMap = [ordered]@{
-        IG5_BRIDGE_CLIENT   = 'antigravity'
-        IG5_TOOLSET         = $Toolset
-        IG5_APPROVAL_POLICY = $ApprovalPolicy
-    }
-    if ($ResolvedRuntime) {
-        $envMap['IG5_RUNTIME_ROOT'] = $ResolvedRuntime.Replace('\', '/')
-    }
-
-    $mcpConfig = [ordered]@{
-        mcpServers = [ordered]@{
-            'ig5-workbench' = [ordered]@{
-                command = 'node'
-                args    = @($McpServerPath, '--toolset', $Toolset)
-                cwd     = $RepoRoot.Replace('\', '/')
-                env     = $envMap
-            }
-        }
-    }
-    $mcpJson = $mcpConfig | ConvertTo-Json -Depth 6
-    [IO.File]::WriteAllText((Join-Path $Dest 'mcp_config.json'), $mcpJson + "`n", (New-Object System.Text.UTF8Encoding($false)))
-    Write-Host "[OK] Antigravity plugin (toolset=$Toolset, approval=$ApprovalPolicy) installed at: $Dest"
+    Write-Host "[OK] Antigravity plugin (toolset=$($update.toolset), approval=$($update.approvalPolicy)) installed at: $Dest"
 }
 
 function Install-IG5Codex {
-    $CodexDir = if ($CodexHome) { $CodexHome } else { Join-Path $HOME '.codex' }
+    $plan = $plans['codex']
     New-Item -ItemType Directory -Path $CodexDir -Force | Out-Null
-    # Reject unsupported TOML before replacing any installed skills.
-    $ConfigToml = Join-Path $CodexDir 'config.toml'
-    $Existing = if (Test-Path -LiteralPath $ConfigToml) { [IO.File]::ReadAllText($ConfigToml, [Text.UTF8Encoding]::new($false, $true)) } else { '' }
-    $Updated = Update-IG5CodexToml $Existing
+    Set-IG5ConfigText $ConfigToml $plan.original $plan.config
 
     $SkillsDest = Join-Path $CodexDir 'skills'
     New-Item -ItemType Directory -Path $SkillsDest -Force | Out-Null
@@ -308,14 +343,13 @@ function Install-IG5Codex {
         Copy-Item -LiteralPath $ig5CmdSkill -Destination $targetCmd -Recurse -Force
     }
 
-    Set-IG5ConfigText $ConfigToml $Existing $Updated
     Write-Host "[OK] Codex MCP server & 9 IG5 skills installed in: $CodexDir"
 }
 
 function Install-IG5Claude {
-    $ClaudeDir = if ($ClaudeHome) { $ClaudeHome } elseif ($ClaudeConfigPath) {
-        Join-Path ([IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($ClaudeConfigPath))) '.claude'
-    } else { Join-Path $HOME '.claude' }
+    $plan = $plans['claude']
+    [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($ClaudeJsonPath)) | Out-Null
+    Set-IG5ConfigText $ClaudeJsonPath $plan.original $plan.config
     New-Item -ItemType Directory -Path (Join-Path $ClaudeDir 'skills') -Force | Out-Null
     New-Item -ItemType Directory -Path (Join-Path $ClaudeDir 'agents') -Force | Out-Null
 
@@ -332,27 +366,6 @@ function Install-IG5Claude {
     }
     Copy-Item -LiteralPath (Join-Path $RepoRoot 'agents\ig5-reverser.md') -Destination (Join-Path $ClaudeDir 'agents\ig5-reverser.md') -Force
 
-    $ClaudeJsonPath = if ($ClaudeConfigPath) { $ClaudeConfigPath } elseif ($ClaudeHome) { Join-Path $ClaudeDir '.claude.json' } else { Join-Path $HOME '.claude.json' }
-    $RootObj = if (Test-Path -LiteralPath $ClaudeJsonPath) {
-        [IO.File]::ReadAllText($ClaudeJsonPath, [Text.Encoding]::UTF8) | ConvertFrom-Json
-    } else {
-        [pscustomobject]@{}
-    }
-    if (-not ($RootObj.PSObject.Properties.Name -contains 'mcpServers') -or -not $RootObj.mcpServers) {
-        $RootObj | Add-Member -NotePropertyName 'mcpServers' -NotePropertyValue ([pscustomobject]@{}) -Force
-    }
-    $envObj = [ordered]@{
-        IG5_TOOLSET         = $Toolset
-        IG5_APPROVAL_POLICY = $ApprovalPolicy
-    }
-    if ($ResolvedRuntime) { $envObj['IG5_RUNTIME_ROOT'] = $ResolvedRuntime.Replace('\', '/') }
-    $serverEntry = [pscustomobject]@{
-        command = 'node'
-        args    = @($McpServerPath, '--toolset', $Toolset)
-        env     = [pscustomobject]$envObj
-    }
-    $RootObj.mcpServers | Add-Member -NotePropertyName 'ig5-workbench' -NotePropertyValue $serverEntry -Force
-    [IO.File]::WriteAllText($ClaudeJsonPath, ($RootObj | ConvertTo-Json -Depth 10) + "`n", (New-Object System.Text.UTF8Encoding($false)))
     Write-Host "[OK] Claude Code MCP server, subagent & 9 IG5 skills configured at: $ClaudeJsonPath"
 }
 
@@ -402,6 +415,36 @@ function Install-IG5Dsh {
     }
     $PkgVer = (Get-Content -LiteralPath (Join-Path $RepoRoot 'package.json') -Raw -Encoding UTF8 | ConvertFrom-Json).version
     Write-Host "[OK] DeepSeek Harness live plugin synced to v$PkgVer at: $DshPluginDir"
+}
+
+# Plan every requested MCP update before installing skills or touching configs.
+# A malformed file in a later host must not cause a partial -Targets all upgrade.
+$plans = @{}
+foreach ($name in @('antigravity', 'claude', 'codex')) {
+    if ($name -notin $NormalizedTargets -and 'all' -notin $NormalizedTargets) { continue }
+    if ($name -eq 'codex') {
+        $CodexDir = if ($CodexHome) { $CodexHome } else { Join-Path $HOME '.codex' }
+        $ConfigToml = Join-Path $CodexDir 'config.toml'
+        $original = if (Test-Path -LiteralPath $ConfigToml) { [IO.File]::ReadAllText($ConfigToml, [Text.UTF8Encoding]::new($false, $true)) } else { '' }
+        $plans[$name] = @{ original = $original; config = (Update-IG5CodexToml $original) }
+    } elseif ($name -eq 'claude') {
+        $ClaudeDir = if ($ClaudeHome) { $ClaudeHome } elseif ($ClaudeConfigPath) {
+            Join-Path ([IO.Path]::GetDirectoryName($ClaudeConfigPath)) '.claude'
+        } else { Join-Path $HOME '.claude' }
+        $ClaudeJsonPath = if ($ClaudeConfigPath) { $ClaudeConfigPath } elseif ($ClaudeHome) { Join-Path $ClaudeDir '.claude.json' } else { Join-Path $HOME '.claude.json' }
+        $original = Read-IG5McpConfig $ClaudeJsonPath
+        $update = Get-IG5McpUpdate @{ host = $name; config = $original }
+        $plans[$name] = @{ original = $original; config = $update.config }
+    } else {
+        $PluginsBase = if ($AntigravityPluginsDir) { $AntigravityPluginsDir } else { Join-Path $HOME '.gemini\config\plugins' }
+        $Dest = Join-Path $PluginsBase 'ig5-workbench'
+        $AgyJsonPath = Join-Path $Dest 'mcp_config.json'
+        $BindingPath = Join-Path $Dest 'sidecars\ig5_panel\ig5_source.json'
+        $original = Read-IG5McpConfig $AgyJsonPath
+        $oldBinding = Read-IG5McpConfig $BindingPath
+        $update = Get-IG5McpUpdate @{ host = $name; config = $original; binding = $oldBinding }
+        $plans[$name] = @{ original = $original; oldBinding = $oldBinding; update = $update }
+    }
 }
 
 foreach ($t in $NormalizedTargets) {

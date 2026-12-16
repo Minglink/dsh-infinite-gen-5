@@ -369,11 +369,94 @@ test('Windows installer isolates host directories and preserves existing configs
   assert.equal(fs.existsSync(path.join(home, '.claude')), false);
   assert.match(read(config), /IG5_APPROVAL_POLICY = "two-step"/);
 
+  // Reinstalling an existing host is not an implicit request to enable auto.
+  const agyFile = path.join(agyRoot, 'mcp_config.json');
+  const bindingFile = path.join(agyRoot, 'sidecars', 'ig5_panel', 'ig5_source.json');
+  const server = file => JSON.parse(read(file)).mcpServers['ig5-workbench'];
+  const checkPrefs = (file, toolset, policy) => {
+    const { env, args } = server(file);
+    assert.deepEqual([env.IG5_TOOLSET, env.IG5_APPROVAL_POLICY], [toolset, policy]);
+    assert.deepEqual(args.slice(1, 3), ['--toolset', toolset]);
+  };
+  const existing = [config, claudeJson, agyFile, bindingFile];
+  const before = existing.map(read);
+  install(ROOT, 'all');
+  assert.deepEqual(existing.map(read), before, 'identical reinstall must not churn settings or backups');
+  for (const file of existing) assert.equal(fs.existsSync(file + '.bak-ig5'), false);
+
+  // Loose JSON round trips would normalize dates, round numbers and truncate objects.
+  const deep = '{"nested":'.repeat(120) + '{"id":900719925474099312345,"when":"2026-03-01T04:05:06.789Z"}' + '}'.repeat(120);
+  const oldClaude = JSON.stringify({ mcpServers: {
+    unrelated: { command: 'other', env: { IGNORE: 'keep' } },
+    'ig5-workbench': { command: 'node', args: ['old.js', '--home', 'D:/测试 home', '--toolset', 'core'],
+      enabled: false, env: { CUSTOM: 'keep', IG5_RUNTIME_ROOT: 'D:/custom-runtime', IG5_HOME: 'D:/自定义', IG5_APPROVAL_POLICY: 'tiered' } },
+  }, other: 'replace', otherCase: 1, OtherCase: 2 }).replace('"replace"', deep);
+  fs.writeFileSync(claudeJson, oldClaude);
+  const oldAgy = JSON.parse(read(agyFile));
+  oldAgy.mcpServers['ig5-workbench'].env.CUSTOM = 'user';
+  oldAgy.mcpServers.unrelated = { command: 'keep' };
+  fs.writeFileSync(agyFile, JSON.stringify(oldAgy));
+  const oldCodex = read(config).replaceAll('"core"', '"full"').replace('two-step', 'hook-enforced');
+  fs.writeFileSync(config, oldCodex);
+  install(ROOT, 'all');
+  checkPrefs(claudeJson, 'core', 'tiered');
+  checkPrefs(agyFile, 'core', 'two-step');
+  assert.equal(read(config), oldCodex);
+  assert.match(read(config), /IG5_APPROVAL_POLICY = "hook-enforced"/);
+  assert.doesNotMatch(read(config), /IG5_HOOK_VERIFIED/);
+  assert.equal(read(claudeJson + '.bak-ig5'), oldClaude);
+  assert.ok(read(claudeJson).includes(deep));
+  assert.equal(server(claudeJson).env.IG5_HOME, 'D:/自定义');
+  assert.equal(server(claudeJson).env.CUSTOM, 'keep');
+  assert.equal(server(claudeJson).env.IG5_RUNTIME_ROOT, 'D:/custom-runtime');
+  assert.deepEqual(server(claudeJson).args.slice(3), ['--home', 'D:/测试 home']);
+  assert.equal(server(claudeJson).enabled, false);
+  assert.equal(JSON.parse(read(claudeJson)).mcpServers.unrelated.command, 'other');
+  assert.equal(server(agyFile).env.CUSTOM, 'user');
+  assert.equal(JSON.parse(read(agyFile)).mcpServers.unrelated.command, 'keep');
+
+  install(ROOT, 'all', '-Toolset', 'full');
+  checkPrefs(claudeJson, 'full', 'tiered');
+  checkPrefs(agyFile, 'full', 'two-step');
+  assert.equal(JSON.parse(read(bindingFile)).toolset, 'full');
+  assert.equal(JSON.parse(read(bindingFile)).approvalPolicy, 'two-step');
+  assert.equal(read(config), oldCodex);
+  install(ROOT, 'claude,antigravity', '-ApprovalPolicy', 'tiered');
+  checkPrefs(agyFile, 'full', 'tiered');
+  assert.equal(JSON.parse(read(bindingFile)).approvalPolicy, 'tiered');
+  assert.equal(read(claudeJson + '.bak-ig5'), oldClaude);
+  assert.ok(read(claudeJson).includes(deep));
+  assert.equal(fs.readdirSync(scratch).filter(f => f.startsWith('claude.json.bak-ig5')).length, 2);
+
+  install(ROOT, 'claude', '-RuntimeRoot', 'D:/explicit');
+  assert.equal(server(claudeJson).env.IG5_RUNTIME_ROOT, 'D:/explicit');
+  checkPrefs(claudeJson, 'full', 'tiered');
+
+  const marker = path.join(claudeHome, 'skills', 'ig5-triage', 'keep.txt');
+  fs.writeFileSync(marker, 'user content');
+  const goodClaude = read(claudeJson);
+  for (const bad of ['{"mcpServers":', '{"mcpServers":[]}', '{"mcpServers":{},"mcpServers":{}}',
+    '{"mcpServers":{"ig5-workbench":{"env":{"IG5_TOOLSET":"legacy"}}}}']) {
+    fs.writeFileSync(claudeJson, bad);
+    const previous = existing.map(read);
+    assert.throws(() => install(ROOT, 'all', '-ApprovalPolicy', 'auto'), /configuration|JSON|settings|merge/i);
+    assert.deepEqual(existing.map(read), previous, 'preflight before updating any host');
+    assert.equal(read(marker), 'user content');
+  }
+  fs.writeFileSync(claudeJson, goodClaude);
+  const conflict = JSON.stringify({ ...JSON.parse(read(bindingFile)), approvalPolicy: 'auto' });
+  fs.writeFileSync(bindingFile, conflict);
+  assert.throws(() => install(ROOT, 'antigravity'), /configuration|settings|merge/i);
+  assert.equal(read(bindingFile), conflict);
+  install(ROOT, 'antigravity', '-ApprovalPolicy', 'two-step');
+  checkPrefs(agyFile, 'full', 'two-step');
+  assert.equal(JSON.parse(read(bindingFile)).approvalPolicy, 'two-step');
+
   // Keep the DSH fixture tiny. Only the installer and copy utility are executed.
   const fixture = path.join(scratch, 'fixture');
   fs.mkdirSync(path.join(fixture, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(fixture, 'skills'));
-  for (const name of ['scripts/install_multihost.ps1', 'scripts/runtime_pack.ps1', 'package.json', 'cordis.patch.yml']) {
+  for (const name of ['scripts/install_multihost.ps1', 'scripts/merge_mcp_config.mjs', 'scripts/runtime_pack.ps1', 'package.json', 'cordis.patch.yml']) {
     fs.copyFileSync(path.join(ROOT, name), path.join(fixture, name));
   }
   for (const name of ['index.js', 'mcp_server.js']) fs.writeFileSync(path.join(fixture, name), '// inert');
@@ -389,6 +472,7 @@ test('Windows installer isolates host directories and preserves existing configs
     assert.ok(updated.startsWith(prefix) && updated.endsWith(suffix));
     assert.ok(updated.includes('command = "node"' + eol));
     assert.ok(updated.includes('enabled = false' + eol));
+    assert.match(updated, /IG5_TOOLSET = "core"/);
     assert.ok(updated.includes('IG5_HOME = "D:/x,y"'));
     assert.equal((updated.match(/IG5_TOOLSET = /g) || []).length, 1);
     assert.equal(updated.includes('old.js'), false);
@@ -400,7 +484,7 @@ test('Windows installer isolates host directories and preserves existing configs
   assert.equal(fs.readdirSync(codexDir).filter(f => f.startsWith('config.toml.bak-ig5')).length, 2);
 
   const envSection = ['[mcp_servers."ig5_workbench"] # current', 'command = "old"', '[mcp_servers.ig5_workbench.env]',
-    'IG5_HOME = "D:/workdir"', 'IG5_TOOLSET = "full"', 'IG5_APPROVAL_POLICY = "auto"'].join('\n');
+    'IG5_HOME = "D:/workdir"', 'IG5_RUNTIME_ROOT = "D:/custom-runtime"', 'IG5_TOOLSET = "full"', 'IG5_APPROVAL_POLICY = "auto"'].join('\n');
   fs.writeFileSync(config, envSection);
   install(fixture, 'codex', '-Toolset', 'core', '-ApprovalPolicy', 'two-step');
   assert.match(read(config), /IG5_HOME = "D:\/workdir"/);
@@ -408,6 +492,25 @@ test('Windows installer isolates host directories and preserves existing configs
   assert.match(read(config), /IG5_APPROVAL_POLICY = "two-step"/);
   assert.doesNotMatch(read(config), /^env =/m);
   assert.equal((read(config).match(/IG5_TOOLSET = /g) || []).length, 1);
+
+  install(fixture, 'codex', '-ApprovalPolicy', 'tiered');
+  assert.ok(read(config).includes('IG5_RUNTIME_ROOT = "D:/custom-runtime"'));
+  assert.match(read(config), /IG5_TOOLSET = "core"/);
+  assert.match(read(config), /IG5_APPROVAL_POLICY = "tiered"/);
+  assert.match(read(config), /IG5_HOME = "D:\/workdir"/);
+  const fromArgs = "[mcp_servers.ig5_workbench]\nargs = [\n'old.js', # comment\n '--toolset','core', '--approval-policy', 'two-step', '--no-ui-bridge',\n]\n";
+  fs.writeFileSync(config, fromArgs);
+  install(fixture, 'codex');
+  assert.match(read(config), /IG5_TOOLSET = "core"/);
+  assert.match(read(config), /IG5_APPROVAL_POLICY = "two-step"/);
+  assert.match(read(config), /"--no-ui-bridge"/);
+  const contradictory = fromArgs + 'env = { IG5_APPROVAL_POLICY = "auto" }\n';
+  fs.writeFileSync(config, contradictory);
+  assert.throws(() => install(fixture, 'codex'), /configuration|settings|merge/i);
+  assert.equal(read(config), contradictory);
+  install(fixture, 'codex', '-ApprovalPolicy', 'tiered');
+  assert.match(read(config), /IG5_TOOLSET = "core"/);
+  assert.match(read(config), /IG5_APPROVAL_POLICY = "tiered"/);
 
   for (const envValue of ['env.IG5_HOME = "D:/demo"', 'env = {\n  CUSTOM = "keep",\n}']) {
     const unsupported = '[mcp_servers.ig5_workbench]\n' + envValue + '\n[features]\nenabled = true\n';
