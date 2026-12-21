@@ -3,6 +3,18 @@
 No trace execution, target resolution, memory model, or code rewriting. Every
 input leaf remains an independent typed SSA value, including LOAD/phi results.
 """
+import sys as _sys
+from pathlib import Path as _Path
+
+_SHARED_WORKER = _Path(__file__).resolve().parent.parent.parent / 'worker'
+if str(_SHARED_WORKER) not in _sys.path:
+    _sys.path.insert(0, str(_SHARED_WORKER))
+
+try:
+    from mba_simplifier import simplify_pcode_mba as _simplify_pcode_mba
+except Exception:
+    _simplify_pcode_mba = None
+
 BITWISE = {'COPY', 'INT_NEGATE', 'INT_AND', 'INT_OR', 'INT_XOR'}
 
 
@@ -104,6 +116,11 @@ def analyze_local(analyzer, key_of, width_of, constant_of, known):
                             'operationsBefore': count, 'operationsAfter': 1,
                             'proof': 'modular-bitvector-algebra-identity', 'rule': outer + '-' + first + '-' + second,
                             'scope': 'local equal-width SSA algebra modulo 2**width; no whole-function or path equivalence claim'}
+        # Fallback to general SiMBA algebraic linear MBA solver (1..4 variables, arbitrary linear combinations)
+        if _simplify_pcode_mba is not None:
+            simba_proof = _simplify_pcode_mba(analyzer, root, key_of, width_of, constant_of, known, normalized, semantic_key)
+            if simba_proof:
+                return simba_proof
         return None
 
     def boolean_expression(root):

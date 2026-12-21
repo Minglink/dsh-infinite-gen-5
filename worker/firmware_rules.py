@@ -62,7 +62,7 @@ SIGNATURES = [
 CAPABILITIES = {
     'gzip': ('extract',), 'bzip2': ('extract',), 'xz': ('extract',), 'lzma': ('extract',), 'zlib': ('extract',), 'zip': ('list', 'extract'), 'tar': ('list', 'extract'),
     'cpio': ('list', 'extract'), 'squashfs': ('list', 'extract'), 'ext': ('list', 'extract'), 'uimage': ('extract',), 'fdt': ('list', 'extract'), 'android-boot': ('extract',),
-    'android-sparse': ('extract',), 'cramfs': ('identify',), 'romfs': ('identify',), 'jffs2': ('identify',), 'ubi': ('identify',), 'ubifs': ('identify',), 'zstd': ('identify',), 'lz4': ('identify',),
+    'android-sparse': ('extract',), 'cramfs': ('list', 'extract'), 'romfs': ('list', 'extract'), 'jffs2': ('identify',), 'ubi': ('identify',), 'ubifs': ('identify',), 'zstd': ('identify',), 'lz4': ('identify',),
     'android-payload': ('identify',), 'trx': ('identify', 'extract'), 'elf': ('identify',), 'pe': ('identify',), 'ihex': ('identify',), 'srec': ('identify',),
 }
 SQUASHFS_COMPRESSORS = {1: 'gzip', 2: 'lzma', 3: 'lzo', 4: 'xz', 5: 'lz4', 6: 'zstd'}

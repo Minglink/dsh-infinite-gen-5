@@ -43,6 +43,8 @@ import { failureBinding } from './source/failure_adapters.js';
 import { planningRequestKey } from './source/planning_identity.js';
 import { planningImplementationDigest } from './source/planning_runtime.js';
 import { CapabilityAcceptance, runtimeIdentity } from './source/capability_acceptance.js';
+import { discoverToolchain } from './source/host_toolchain_discovery.js';
+import { runDesktopFrida, runPeSieveScan } from './source/native_frida_desktop.js';
 import { runManagedToolExecution, parseAndStripResearch, RESEARCH_BINDING_SCHEMA } from './source/delegation_execution.js';
 import { installAutonomyHost } from './source/autonomy_host.js';
 import { RootInvestigationStore } from './source/investigation_root.js';
@@ -521,12 +523,13 @@ function defineIg5Tools(ctx, mgr, cfg) {
     },
     {
       name: 'ig5_doctor',
-      description: 'Check IG5 engine/provider readiness or session metadata (operation=session).',
-      parameters: { type: 'object', properties: { operation: { type: 'string', enum: ['engine', 'session'] } }, additionalProperties: false },
+      description: 'Check IG5 engine/provider readiness, local toolchain (operation=toolchain), or session metadata (operation=session).',
+      parameters: { type: 'object', properties: { operation: { type: 'string', enum: ['engine', 'session', 'toolchain'] } }, additionalProperties: false },
       output: { schema: { type: 'object', additionalProperties: true }, render: textRender },
       async execute(args = {}, execution) {
         if (args.operation === 'session') return mgr.coordination.diagnose(execution?.agent, args);
-        if (args.operation !== undefined && args.operation !== 'engine') throw new Error('doctor operation must be engine or session');
+        if (args.operation === 'toolchain') return discoverToolchain({ probePython: true });
+        if (args.operation !== undefined && args.operation !== 'engine') throw new Error('doctor operation must be engine, session, or toolchain');
         if (typeof mgr.doctor === 'function') return mgr.doctor(args.engine || cfg.defaultEngine || 'reverse');
         let child;
         try {
@@ -687,6 +690,7 @@ function defineIg5Tools(ctx, mgr, cfg) {
           offset: { type: 'number' },
           limit: { type: 'number', description: 'Max rows (default 30, max 200)' },
           filter: { type: 'string' },
+          query: { type: 'string' },
           user_only: { type: 'boolean' },
         },
         required: ['target'],
@@ -699,6 +703,7 @@ function defineIg5Tools(ctx, mgr, cfg) {
           offset: Number(args?.offset ?? 0),
           limit: Number(args?.limit ?? 30),
           filter: typeof args?.filter === 'string' ? args.filter : '',
+          ...(typeof args?.query === 'string' && args.query.trim() ? { query: args.query.trim() } : {}),
           user_only: args?.user_only === true,
         });
         const out = { target: session.target, ...result };
@@ -760,7 +765,7 @@ function defineIg5Tools(ctx, mgr, cfg) {
           target: { type: 'string' },
           ea: { type: 'string' },
           name: { type: 'string' },
-          style: { type: 'string', enum: ['plain', 'llm', 'dossier'] },
+          style: { type: 'string', enum: ['plain', 'llm', 'dossier', 'ir_sync'] },
           operation: { type: 'string', enum: ['collect', 'read', 'batch'] },
           batch: { type: 'object', properties: { action: { type: 'string', enum: ['create','status','run','cancel'] }, id: { type: 'string' }, functions: { type: 'array', minItems: 1, maxItems: 72, items: { type: 'string' } }, max_items: { type: 'integer', minimum: 1, maximum: 8 } }, required: ['action'], additionalProperties: false },
           result_ref: { type: 'object', properties: { id: { type: 'string' }, sha256: { type: 'string' }, expiresAt: { type: 'string' } }, required: ['id', 'sha256'], additionalProperties: false },
@@ -792,13 +797,13 @@ function defineIg5Tools(ctx, mgr, cfg) {
         if (args.operation !== undefined && args.operation !== 'collect') throw new Error('decompile operation must be collect or read');
         if (['result_ref','section','format','cursor','page_max_bytes'].some(k => args[k] !== undefined)) throw new Error('Saved-result parameters require operation=read');
         // 'plain' replaces '' in the advertised enum for Gemini/MCP schema compatibility; '' stays accepted for older callers.
-        if (args.style !== undefined && !['', 'plain', 'llm', 'dossier'].includes(args.style)) throw new Error('style must be plain, llm or dossier (or omitted)');
+        if (args.style !== undefined && !['', 'plain', 'llm', 'dossier', 'ir_sync'].includes(args.style)) throw new Error('style must be plain, llm, dossier or ir_sync (or omitted)');
         if (args.style === 'dossier') {
           const dossier = await collectFunctionDossier(mgr, session, args);
           return args.task_id === undefined ? dossier : { ...dossier, investigation: captureDossier(mgr, cfg, dossier, args.task_id, execution) };
         }
         if (['task_id', 'dossier_max_bytes', 'dossier_max_rows', 'refresh'].some(key => args[key] !== undefined)) throw new Error('Dossier parameters require style=dossier');
-        const style = args?.style === 'llm' ? 'llm' : '';
+        const style = args?.style === 'llm' ? 'llm' : args?.style === 'ir_sync' ? 'ir_sync' : '';
         const key = `${session.dbRevision}|${args?.ea ?? ''}|${args?.name ?? ''}|${style}`;
         let result = session.cache.get(key);
         if (!result) {
@@ -817,6 +822,7 @@ function defineIg5Tools(ctx, mgr, cfg) {
           ...(result._ig5 ? { _ig5: result._ig5 } : {}),
           ...(result.meta ? { meta: result.meta } : {}),
           ...(result.addresses ? { addresses: result.addresses } : {}),
+          ...(result.irSync ? { irSync: result.irSync } : {}),
         };
         if (code.length > 12_000) {
           const file = spill(session, result.ea, code);
@@ -1123,7 +1129,8 @@ function defineIg5Tools(ctx, mgr, cfg) {
           max_matches: { type: 'number' }, max_imports: { type: 'number' }, max_strings: { type: 'number' },
           max_segments: { type: 'number' }, max_api_matches: { type: 'number' }, max_string_chars: { type: 'number' },
           max_rule_matches: { type: 'number' },
-          rules: { type: 'string', maxLength: 65536, description: 'Restricted YARA-style rules (<=64)' },
+          rules: { type: 'string', maxLength: 65536, description: 'YARA rules (<=64)' },
+          yara_mode: { type: 'string', enum: ['strict', 'extended'] },
         },
         required: ['target'],
       },
@@ -1131,7 +1138,7 @@ function defineIg5Tools(ctx, mgr, cfg) {
       async execute(args) {
         const target = requireString(args, 'target');
         const params = {};
-        for (const key of ['max_bytes', 'max_segment_bytes', 'max_matches', 'max_imports', 'max_strings', 'max_segments', 'max_api_matches', 'max_string_chars', 'max_rule_matches']) if (args[key] !== undefined) params[key] = args[key];
+        for (const key of ['max_bytes', 'max_segment_bytes', 'max_matches', 'max_imports', 'max_strings', 'max_segments', 'max_api_matches', 'max_string_chars', 'max_rule_matches', 'yara_mode']) if (args[key] !== undefined) params[key] = args[key];
         if (args.rules !== undefined) {
           if (typeof args.rules !== 'string' || !args.rules.trim()) throw new Error('rules must be a non-empty restricted YARA-style source string');
           if (Buffer.byteLength(args.rules, 'utf8') > 65536) throw new Error('rules is longer than 65536 bytes');
@@ -1167,11 +1174,11 @@ function defineIg5Tools(ctx, mgr, cfg) {
           target: { type: 'string' },
           op: {
             type: 'string',
-            description: 'load|start|bpt|unbpt|regs|setreg|threads|callstack|modules|state|event|step|stepover|trace|apitrace|cont|suspend|readmem|writemem|dump_mem|stop|recover',
+            description: 'load|start|bpt|unbpt|regs|setreg|threads|callstack|modules|state|event|step|stepover|trace|apitrace|cont|suspend|readmem|writemem|dump_mem|sieve|stop|recover',
           },
           kind: { type: 'string', enum: ['software', 'hardware', 'memory'], default: 'software' },
           access: { type: 'string', enum: ['execute', 'write', 'readwrite'], default: 'execute' },
-          backend: { type: 'string', enum: ['auto', 'x64dbg', 'bochs', 'win32'] },
+          backend: { type: 'string', enum: ['auto', 'x64dbg', 'bochs', 'win32', 'frida', 'gdb', 'lldb'] },
           guest_profile: { type: 'string' },
           guest_binding_sha256: { type: 'string', pattern: '^[a-f0-9]{64}$' },
           control: { type: 'string', enum: ['claim', 'takeover', 'release'] },
@@ -1210,8 +1217,14 @@ function defineIg5Tools(ctx, mgr, cfg) {
       async execute(args) {
         const target = requireString(args, 'target');
         const op = requireString(args, 'op');
-        if (!['load', 'start', 'bpt', 'unbpt', 'regs', 'setreg', 'threads', 'callstack', 'step', 'stepover', 'cont', 'suspend', 'readmem', 'writemem', 'dump_mem', 'stop', 'state', 'event', 'modules', 'trace', 'apitrace', 'recover'].includes(op)) {
+        if (!['load', 'start', 'bpt', 'unbpt', 'regs', 'setreg', 'threads', 'callstack', 'step', 'stepover', 'cont', 'suspend', 'readmem', 'writemem', 'dump_mem', 'sieve', 'stop', 'state', 'event', 'modules', 'trace', 'apitrace', 'recover'].includes(op)) {
           throw new Error(`unknown dbg op: ${op}`);
+        }
+        if (args.backend === 'frida') {
+          return runDesktopFrida(cfg, args, mgr.scope?.getStore()?.signal);
+        }
+        if (op === 'sieve') {
+          return runPeSieveScan(cfg, args, mgr.scope?.getStore()?.signal);
         }
         if (args.guest_profile !== undefined || args.guest_binding_sha256 !== undefined || op === 'recover') {
           if (args.backend !== 'x64dbg' || typeof args.guest_profile !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(args.guest_profile)
@@ -1498,7 +1511,8 @@ export function apply(ctx, config = {}) {
             && !definition.parameters.required?.includes('target') ? mgr.selectedTarget() : args.target;
           if (selected) args = { ...args, target: selected };
           const standaloneKernel = (definition.name === 'ig5_ir' && ['kernel', 'trace', 'lift', 'project', 'xdec', 'devirt', 'trace_xdec'].includes(args.level))
-            || (definition.name === 'ig5_emulate' && ['bootstrap_unpack', 'auto_unpack'].includes(args.mode));
+            || (definition.name === 'ig5_emulate' && ['bootstrap_unpack', 'auto_unpack', 'os_emulate', 'verify_equiv'].includes(args.mode))
+            || (definition.name === 'ig5_dbg' && (args.backend === 'frida' || args.op === 'sieve'));
           const session = selected && !isData && !standaloneKernel ? mgr.get(selected) : null;
           if (IG5_WRITE_TOOLS.has(definition.name)
             && !['ig5_emulate', 'ig5_capture_control', 'ig5_app_observe', 'ig5_dbg'].includes(definition.name)

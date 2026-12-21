@@ -14,6 +14,10 @@ import struct
 
 import feature_rules
 import rule_match
+import capa_engine
+import floss_strings
+import die_signatures
+import yara_extended
 from behavior_inventory import behavior_inventory
 from behavior_rules import API_CATEGORIES, API_GROUPS, api_category, canonical, is_api_name_string  # noqa: F401  (re-exported for providers)
 
@@ -311,12 +315,27 @@ def decode_cil_method(mb: bytes, clr_meta: dict) -> tuple[str | None, int | None
 
 def scan_image(segments, imports=(), strings=(), *, source_engine, params=None):
     """Return a shared schema plus legacy aliases, with explicit bounded coverage."""
+    params = params or {}
     limits = scan_limits(params)
-    source, origin, version = rule_source(params)
+    yara_mode = str(params.get('yara_mode') or 'strict')
+    if yara_mode not in ('strict', 'extended'):
+        raise ValueError('yara_mode must be strict or extended')
+    if yara_mode == 'extended' and params.get('rules') is not None:
+        source, origin, version = feature_rules.RULES_SOURCE, 'builtin', feature_rules.RULES_VERSION
+        extended_yara_source = str(params['rules'])
+    else:
+        source, origin, version = rule_source(params)
+        extended_yara_source = None
     ruleset = rule_match.compile_rules(source, origin=origin, version=version,
                                        max_locations=limits['max_rule_matches'])
     markers, entropy_rows = {}, []
     clr_metadata = None
+    sampled_buffers = []
+    sampled_total = 0
+    MAX_SAMPLE_CAPTURE = 2 * 1024 * 1024
+    segment_names = []
+    raw_string_texts = []
+    raw_import_rows = []
     bytes_attempted = bytes_read = import_count = string_count = 0
     module_counts = Counter()
     api_rows, behavior_rows, imported_keys = [], [], set()
@@ -327,6 +346,9 @@ def scan_image(segments, imports=(), strings=(), *, source_engine, params=None):
             flags['segments'] = True
             break
         name, start, size = str(segment.get('name', '')), _address(segment['start']), segment['size']
+        segment_names.append(name)
+        seg_capture = bytearray()
+        seg_capture_base = None
         if isinstance(size, bool) or not isinstance(size, int):
             raise ValueError('segment size must be an integer')
         if start < 0 or size < 0:
@@ -362,6 +384,13 @@ def scan_image(segments, imports=(), strings=(), *, source_engine, params=None):
                 if data:
                     counts.update(data)
                     bytes_read += len(data)
+                    if sampled_total < MAX_SAMPLE_CAPTURE and len(seg_capture) < 262144:
+                        if seg_capture_base is None:
+                            seg_capture_base = start + cursor
+                        take = min(len(data), 262144 - len(seg_capture), MAX_SAMPLE_CAPTURE - sampled_total)
+                        if take > 0:
+                            seg_capture.extend(data[:take])
+                            sampled_total += take
                     coverage.append({'start': hex(start + cursor), 'size': len(data)})
                     buffer = tail + data
                     base = start + cursor - len(tail)
@@ -416,6 +445,8 @@ def scan_image(segments, imports=(), strings=(), *, source_engine, params=None):
                     tail, rule_tail = b'', b''
                 cursor += requested
         sampled = sum(counts.values())
+        if seg_capture:
+            sampled_buffers.append((name, seg_capture_base if seg_capture_base is not None else start, bytes(seg_capture)))
         entropy = -sum((count / sampled) * math.log2(count / sampled) for count in counts.values()) if sampled else None
         # A constant sample has zero information, but the leading minus above
         # yields IEEE -0.0. Host tool JSON accepts positive zero only.
@@ -437,6 +468,8 @@ def scan_image(segments, imports=(), strings=(), *, source_engine, params=None):
             break
         import_count += 1
         module, api = str(row.get('module', ''))[:512], str(row.get('api', row.get('name', '')))[:512]
+        if len(raw_import_rows) < 2048:
+            raw_import_rows.append({'module': module, 'api': api})
         module_counts[module] += 1
         category = api_category(api)
         if category:
@@ -475,6 +508,8 @@ def scan_image(segments, imports=(), strings=(), *, source_engine, params=None):
                 dynamic_api_rows.append({'api': text, 'stringEa': row.get('ea'), 'referenceFunctions': row.get('referenceFunctions'),
                                          'confidence': 'medium' if any(c.isupper() for c in text) else 'low'})
         text = text[:limits['max_string_chars']].lower()
+        if len(raw_string_texts) < 4096:
+            raw_string_texts.append(text[:256])
         for family, words_in_family in STRING_GROUPS.items():
             if any(word in text for word in words_in_family):
                 families[family] += 1
@@ -488,6 +523,11 @@ def scan_image(segments, imports=(), strings=(), *, source_engine, params=None):
            'crypto_markers': marker_rows, 'entropies': entropy_rows, 'suspicious_apis': api_rows,
            'stringFamilies': families, 'importSummary': summary,
            'behaviors': behavior_inventory(behavior_rows, dynamic_api_rows),
+           'capabilities': capa_engine.evaluate_capabilities(
+               imports=raw_import_rows, dynamic_apis=dynamic_api_rows, strings=raw_string_texts,
+               crypto_markers=marker_rows, entropies=entropy_rows, clr_metadata=clr_metadata),
+           'flossStrings': floss_strings.scan_floss_strings(sampled_buffers),
+           'compilerFingerprints': die_signatures.fingerprint_buffers([(n, b) for n, _, b in sampled_buffers], segment_names),
            'ruleMatches': rule_report,
            'coverage': {'bytesAttempted': bytes_attempted, 'bytesRead': bytes_read,
                         'segments': len(entropy_rows), 'imports': import_count, 'strings': string_count,
@@ -495,6 +535,8 @@ def scan_image(segments, imports=(), strings=(), *, source_engine, params=None):
                         'sampling': 'bounded prefix/middle/suffix; unobserved bytes are not classified'},
            'limits': limits, 'truncated': any(flags.values()), 'truncation': flags,
            'crypto': marker_rows, 'entropy': entropy_rows, 'suspiciousApis': api_rows}
+    if extended_yara_source is not None:
+        out['yaraExtended'] = yara_extended.scan_extended_yara(extended_yara_source, sampled_buffers, filesize=bytes_read)
     if clr_metadata is not None:
         out['clrMetadata'] = clr_metadata
     return out

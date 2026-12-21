@@ -609,3 +609,220 @@ def _zip_read(archive, info, limit):
     if len(data) > limit:
         raise FirmwareError('FILE_TOO_LARGE', 'entry expands past the read limit')
     return data
+
+
+# ---- ROMFS (-rom1fs-) --------------------------------------------------------------------------------------------------
+
+class RomFS:
+    """Read-only Linux ROMFS reader (big-endian -rom1fs-)."""
+    MAGIC = b'-rom1fs-'
+    TYPE_MAP = {0: 'hardlink', 1: 'dir', 2: 'file', 3: 'symlink', 4: 'device', 5: 'device', 6: 'socket', 7: 'fifo'}
+
+    @staticmethod
+    def _align16(val):
+        return (val + 15) & ~15
+
+    @staticmethod
+    def _read_cstring16(src, offset, max_len=256):
+        raw = src.read(offset, max_len)
+        if not raw:
+            return '', 16
+        nul = raw.find(b'\x00')
+        if nul < 0:
+            nul = len(raw)
+        name = raw[:nul].decode('utf-8', 'replace')
+        padded = RomFS._align16(nul + 1)
+        return name, padded
+
+    @staticmethod
+    def probe(src, offset=0):
+        head = src.read(offset, 16)
+        if len(head) < 16 or head[:8] != RomFS.MAGIC:
+            return None
+        size, checksum = struct.unpack('>II', head[8:16])
+        if size < 32 or size > 1 << 31:
+            return None
+        check = src.read(offset, min(size, 512))
+        if len(check) < 16:
+            return None
+        total = sum(struct.unpack('>%dI' % (len(check) // 4), check[:len(check) // 4 * 4])) & 0xffffffff
+        if total != 0:
+            return None
+        vol_name, name_pad = RomFS._read_cstring16(src, offset + 16, 256)
+        return {'volume': vol_name, 'size': size, 'checksumOk': True, 'firstEntry': 16 + name_pad}
+
+    def __init__(self, src, offset=0):
+        info = self.probe(src, offset)
+        if info is None:
+            raise FirmwareError('BAD_ROMFS', 'not a valid ROMFS image')
+        self.src, self.base, self.info, self.notes = src, offset, info, []
+
+    def _read_file(self, data_off, size, limit):
+        if size > limit:
+            raise FirmwareError('FILE_TOO_LARGE', f'file of {size} bytes exceeds the read limit {limit}')
+        return self.src.read(self.base + data_off, size)
+
+    def entries(self, max_entries=None):
+        max_entries = max_entries or rules.LIMITS['max_files']
+        limit_size = min(self.info['size'], self.src.size - self.base)
+        stack = [(self.info['firstEntry'], '', 0)]
+        visited = set()
+        produced = 0
+        while stack:
+            cur, prefix, depth = stack.pop()
+            if depth > 64:
+                self.notes.append('directories nested deeper than 64 levels were not followed')
+                continue
+            while cur and cur + 16 <= limit_size:
+                if cur in visited:
+                    self.notes.append(f'{prefix or "/"}: romfs entry loop at {cur:#x}')
+                    break
+                visited.add(cur)
+                hdr = self.src.read(self.base + cur, 16)
+                if len(hdr) < 16:
+                    break
+                next_word, spec_info, size, _chk = struct.unpack('>IIII', hdr)
+                ftype = next_word & 0x7
+                exec_flag = bool(next_word & 0x8)
+                next_off = next_word & ~0xf
+                name, name_pad = self._read_cstring16(self.src, self.base + cur + 16, 256)
+                data_off = cur + 16 + name_pad
+                kind = self.TYPE_MAP.get(ftype, 'other')
+                if name and name not in ('.', '..'):
+                    full_path = f'{prefix}/{name}' if prefix else name
+                    produced += 1
+                    if produced > max_entries:
+                        self.notes.append(f'listing stopped after {max_entries} entries')
+                        return
+                    mode = (0o755 if exec_flag or kind == 'dir' else 0o644)
+                    if kind == 'dir':
+                        yield Entry(full_path, 'dir', 0, 0o040000 | mode)
+                        if spec_info and spec_info < limit_size:
+                            stack.append((spec_info, full_path, depth + 1))
+                    elif kind == 'file':
+                        yield Entry(full_path, 'file', size, 0o100000 | mode, reader=lambda lim, o=data_off, s=size: self._read_file(o, s, lim))
+                    elif kind == 'symlink':
+                        target = self.src.read(self.base + data_off, min(size, 4096)).decode('utf-8', 'replace')
+                        yield Entry(full_path, 'symlink', 0, 0o120777, target=target)
+                    else:
+                        yield Entry(full_path, kind, 0, mode)
+                if next_off <= cur and next_off != 0:
+                    # Guard against backward sibling pointer cycles
+                    if next_off in visited:
+                        break
+                cur = next_off
+
+
+# ---- CramFS (0x28cd3d45) -----------------------------------------------------------------------------------------------
+
+class CramFS:
+    """Read-only Linux CramFS (little-endian) reader with zlib block decompression."""
+    MAGIC = 0x28cd3d45
+    PAGE_SIZE = 4096
+
+    @staticmethod
+    def probe(src, offset=0):
+        head = src.read(offset, 76)
+        if len(head) < 76 or struct.unpack_from('<I', head, 0)[0] != CramFS.MAGIC or head[16:32] != b'Compressed ROMFS':
+            return None
+        size, flags, future = struct.unpack_from('<III', head, 4)
+        crc, edition, blocks, files = struct.unpack_from('<IIII', head, 32)
+        name = head[48:64].split(b'\x00')[0].decode('latin1')
+        if size < 76 or size > 1 << 30:
+            return None
+        return {'name': name, 'size': size, 'flags': flags, 'files': files, 'blocks': blocks, 'crc': crc}
+
+    def __init__(self, src, offset=0):
+        info = self.probe(src, offset)
+        if info is None:
+            raise FirmwareError('BAD_CRAMFS', 'not a valid CramFS image')
+        self.src, self.base, self.info, self.notes = src, offset, info, []
+        self.limit = min(info['size'], src.size - offset)
+
+    @staticmethod
+    def _unpack_inode(raw):
+        mode, uid, w2, w3 = struct.unpack('<HHII', raw[:12])
+        size = w2 & 0xffffff
+        gid = (w2 >> 24) & 0xff
+        namelen = (w3 & 0x3f) * 4
+        data_offset = ((w3 >> 6) & 0x3ffffff) * 4
+        return {'mode': mode, 'uid': uid, 'gid': gid, 'size': size, 'namelen': namelen, 'offset': data_offset}
+
+    def _read_file(self, data_off, size, limit):
+        if size > limit:
+            raise FirmwareError('FILE_TOO_LARGE', f'file of {size} bytes exceeds the read limit {limit}')
+        if size == 0:
+            return b''
+        nblocks = (size + self.PAGE_SIZE - 1) // self.PAGE_SIZE
+        ptr_bytes = self.src.read(self.base + data_off, nblocks * 4)
+        if len(ptr_bytes) < nblocks * 4:
+            raise FirmwareError('TRUNCATED', 'CramFS block pointer table truncated')
+        ends = struct.unpack(f'<{nblocks}I', ptr_bytes)
+        cur = data_off + nblocks * 4
+        out = bytearray()
+        for idx, end in enumerate(ends):
+            if end < cur or end > self.limit:
+                raise FirmwareError('CORRUPT_BLOCK', f'CramFS block {idx} pointer out of bounds')
+            if end == cur:
+                # Sparse/zero hole block
+                out.extend(bytes(min(self.PAGE_SIZE, size - len(out))))
+            else:
+                comp = self.src.read(self.base + cur, end - cur)
+                try:
+                    chunk = zlib.decompress(comp)
+                except zlib.error as err:
+                    raise FirmwareError('CORRUPT_BLOCK', f'CramFS zlib error: {err}')
+                out.extend(chunk)
+            cur = end
+            if len(out) >= size:
+                break
+        return bytes(out[:size])
+
+    def entries(self, max_entries=None):
+        max_entries = max_entries or rules.LIMITS['max_files']
+        root_raw = self.src.read(self.base + 64, 12)
+        if len(root_raw) < 12:
+            return
+        root = self._unpack_inode(root_raw)
+        stack = [(root['offset'], root['size'], '', 0)]
+        visited = set()
+        produced = 0
+        while stack:
+            dir_off, dir_size, prefix, depth = stack.pop()
+            if depth > 64:
+                self.notes.append('directories nested deeper than 64 levels were not followed')
+                continue
+            if dir_off == 0 or dir_size == 0 or dir_off in visited:
+                continue
+            visited.add(dir_off)
+            pos, end = dir_off, min(dir_off + dir_size, self.limit)
+            while pos + 12 <= end:
+                raw = self.src.read(self.base + pos, 12)
+                if len(raw) < 12:
+                    break
+                inode = self._unpack_inode(raw)
+                name_raw = self.src.read(self.base + pos + 12, inode['namelen'])
+                pos += 12 + inode['namelen']
+                name = name_raw.rstrip(b'\x00').decode('utf-8', 'replace')
+                if not name or name in ('.', '..'):
+                    continue
+                full_path = f'{prefix}/{name}' if prefix else name
+                produced += 1
+                if produced > max_entries:
+                    self.notes.append(f'listing stopped after {max_entries} entries')
+                    return
+                kind = MODE_KIND.get(inode['mode'] & 0o170000, 'other')
+                if kind == 'dir':
+                    yield Entry(full_path, 'dir', 0, inode['mode'])
+                    if inode['offset'] and inode['size']:
+                        stack.append((inode['offset'], inode['size'], full_path, depth + 1))
+                elif kind == 'file':
+                    yield Entry(full_path, 'file', inode['size'], inode['mode'], reader=lambda lim, o=inode['offset'], s=inode['size']: self._read_file(o, s, lim))
+                elif kind == 'symlink':
+                    try:
+                        target = self._read_file(inode['offset'], inode['size'], 4096).decode('utf-8', 'replace')
+                    except FirmwareError:
+                        target = ''
+                    yield Entry(full_path, 'symlink', 0, inode['mode'], target=target)
+                else:
+                    yield Entry(full_path, kind, 0, inode['mode'])

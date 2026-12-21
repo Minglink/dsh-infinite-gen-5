@@ -10,6 +10,7 @@ import { runComposition, validateComposition } from './source/composition_jobs.j
 import { runDiscovery, validateDiscovery } from './source/path_discovery_jobs.js';
 import { XdecJobs } from './source/native_xdec_bridge.js';
 import { LiftXdecJobs } from './source/lift_xdec_jobs.js';
+import { runDeobfPipeline } from './source/native_deobf_pipeline.js';
 import { exportRecordedTraceToTracedbV6 } from './source/recorded_tracedb_export.js';
 import { jsonToolOutput } from './source/json_output.js';
 
@@ -66,7 +67,7 @@ export function defineIntegrationTools(mgr, cfg, render = renderDefault) {
         tracedb_trace: { type: 'object', additionalProperties: true },
         vm_ir: { type: 'object', additionalProperties: true },
         vectors: { type: 'array', maxItems: 64, items: { type: 'object', additionalProperties: true } },
-        devirt_backend: { type: 'string', enum: ['auto', 'pyxdec', 'cleanroom'] },
+        devirt_backend: { type: 'string', enum: ['auto', 'pyxdec', 'cleanroom', 'triton_mba'] },
         timeout: { type: 'integer', minimum: 1, maximum: 50 },
         follow_direct_calls: { type: 'boolean' },
         composition_plan: { type: 'object',
@@ -106,6 +107,20 @@ export function defineIntegrationTools(mgr, cfg, render = renderDefault) {
           return mgr.xdec.run(args, mgr.scope?.getStore()?.signal);
         }
         if (args.level === 'devirt') {
+          if (args.devirt_backend === 'triton_mba' || args.vm_ir?.code_hex) {
+            return runDeobfPipeline(cfg, {
+              op: args.vm_ir?.op || 'triton_mba',
+              target: args.target,
+              ea: args.ea,
+              code_hex: args.vm_ir?.code_hex,
+              file_offset: args.vm_ir?.file_offset,
+              size: args.vm_ir?.size,
+              abi: args.abi || args.vm_ir?.abi || 'win64',
+              bits: args.vm_ir?.bits || 64,
+              max_instructions: args.max_instructions || 256,
+              timeout: args.timeout || 15,
+            }, mgr.scope?.getStore()?.signal);
+          }
           if (!args.vm_ir) throw new Error('level=devirt requires vm_ir (ig5-vm-ir-v1)');
           mgr.xdecDevirt ||= new LiftXdecJobs(cfg);
           return mgr.xdecDevirt.runDevirt({

@@ -425,12 +425,125 @@ class Worker:
             self.project.close()
             self.project = None
         self.journal = []
+        self._fts_cache = None
         self.pending_record = self.last_record = self.persistence_error = None
         return {'ok': True, 'closed': True, 'engine': 'Ghidra'}
+
+    def _build_fts_index(self):
+        import sqlite3
+        cached = getattr(self, '_fts_cache', None)
+        if cached and cached.get('revision') == self.revision:
+            return cached
+        conn = sqlite3.connect(':memory:')
+        use_fts5 = True
+        try:
+            conn.execute('CREATE VIRTUAL TABLE func_idx USING fts5(ea UNINDEXED, name, signature, callees, callers, strings_ref, is_lib UNINDEXED, size UNINDEXED)')
+        except Exception:
+            use_fts5 = False
+            conn.execute('CREATE TABLE func_idx (ea TEXT, name TEXT, signature TEXT, callees TEXT, callers TEXT, strings_ref TEXT, is_lib INTEGER, size INTEGER)')
+        fm = self.program.getFunctionManager()
+        listing = self.program.getListing()
+        ref_mgr = self.program.getReferenceManager()
+        monitor = self.monitor()
+        indexed = 0
+        meta_by_ea = {}
+        for function in each(fm.getFunctions(True)):
+            if indexed >= 4000:
+                break
+            indexed += 1
+            ea_s = addrstr(function.getEntryPoint())
+            name = str(function.getName())
+            is_lib = 1 if (function.isExternal() or function.isThunk()) else 0
+            size = int(function.getBody().getNumAddresses())
+            try:
+                sig = str(function.getPrototypeString(False, False))
+            except Exception:
+                sig = name
+            callees, callers, strings_ref = [], [], []
+            try:
+                for c in each(function.getCalledFunctions(monitor)):
+                    if len(callees) < 24:
+                        callees.append(str(c.getName()))
+                for c in each(function.getCallingFunctions(monitor)):
+                    if len(callers) < 16:
+                        callers.append(str(c.getName()))
+            except Exception:
+                pass
+            try:
+                ref_count = 0
+                for addr in each(ref_mgr.getReferenceSourceIterator(function.getBody(), True)):
+                    if ref_count >= 48 or len(strings_ref) >= 12:
+                        break
+                    for ref in ref_mgr.getReferencesFrom(addr):
+                        ref_count += 1
+                        data = listing.getDataAt(ref.getToAddress())
+                        if data is not None and data.hasStringValue():
+                            sv = str(data.getValue())[:120]
+                            if sv and sv not in strings_ref:
+                                strings_ref.append(sv)
+            except Exception:
+                pass
+            conn.execute(
+                'INSERT INTO func_idx VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+                (ea_s, name, sig, ' '.join(callees), ' '.join(callers), ' '.join(strings_ref), is_lib, size),
+            )
+            meta_by_ea[ea_s] = {'signature': sig, 'callees': callees[:12], 'callers': callers[:8], 'strings': strings_ref[:8]}
+        conn.commit()
+        cache = {'revision': self.revision, 'conn': conn, 'use_fts5': use_fts5, 'indexed': indexed, 'meta': meta_by_ea}
+        self._fts_cache = cache
+        return cache
 
     def m_funcs(self, params):
         self.require()
         offset, limit = max(0, int(params.get('offset', 0))), bounded(params)
+        query = str(params.get('query', '') or '').strip()
+        if query:
+            import re as _re
+            cache = self._build_fts_index()
+            conn = cache['conn']
+            tokens = [t for t in _re.findall(r'[A-Za-z0-9_]{2,}', query)][:12]
+            rows = []
+            if cache['use_fts5'] and tokens:
+                and_expr = ' AND '.join(f'"{t}"*' for t in tokens)
+                or_expr = ' OR '.join(f'"{t}"*' for t in tokens)
+                for expr in (and_expr, or_expr):
+                    try:
+                        cur = conn.execute(
+                            'SELECT ea, name, is_lib, size, bm25(func_idx) as rank FROM func_idx WHERE func_idx MATCH ? ORDER BY rank LIMIT 200',
+                            (expr,),
+                        )
+                        rows = cur.fetchall()
+                        if rows:
+                            break
+                    except Exception:
+                        continue
+            if not rows:
+                low_tokens = [t.lower() for t in tokens] or [query.lower()]
+                cur = conn.execute('SELECT ea, name, signature, callees, callers, strings_ref, is_lib, size FROM func_idx')
+                scored = []
+                for ea_s, name, sig, callees, callers, sref, is_lib, size in cur.fetchall():
+                    hay = f'{name} {sig} {callees} {callers} {sref}'.lower()
+                    score = sum(1 for t in low_tokens if t in hay)
+                    if score > 0:
+                        scored.append((ea_s, name, is_lib, size, -float(score)))
+                scored.sort(key=lambda r: r[4])
+                rows = scored[:200]
+            matches = []
+            for ea_s, name, is_lib, size, rank in rows:
+                if params.get('user_only') and bool(is_lib):
+                    continue
+                ctx_meta = cache['meta'].get(ea_s, {})
+                matches.append({
+                    'ea': ea_s, 'name': name, 'size': int(size), 'is_lib': bool(is_lib),
+                    'score': round(-float(rank), 4),
+                    'matchedContext': ctx_meta,
+                })
+            return {
+                'total': len(matches), 'offset': offset, 'funcs': matches[offset:offset + limit],
+                'searchEngine': 'sqlite-fts5' if cache['use_fts5'] else 'token-fallback',
+                'indexedFunctions': cache['indexed'], 'query': query,
+                'libraryClassification': 'external or thunk; not a standard-library equivalence claim',
+            }
         matches = []
         needle = str(params.get('filter', '')).lower()
         for function in each(self.program.getFunctionManager().getFunctions(True)):
@@ -607,10 +720,53 @@ class Worker:
                     return_sites.append({'ea': hex(iea), 'rva': irva, 'instruction': str(ins)})
         except Exception:
             pass
-        return {'ea': addrstr(function.getEntryPoint()), 'rva': entry_rva, 'name': str(function.getName()),
-                'size': int(function.getBody().getNumAddresses()), 'lines': len(code.splitlines()), 'code': code,
-                'callSites': call_sites, 'returnSites': return_sites,
-                'engine': 'Ghidra', 'revision': self.revision, 'complete': True, 'addresses': addresses}
+        out = {'ea': addrstr(function.getEntryPoint()), 'rva': entry_rva, 'name': str(function.getName()),
+               'size': int(function.getBody().getNumAddresses()), 'lines': len(code.splitlines()), 'code': code,
+               'callSites': call_sites, 'returnSites': return_sites,
+               'engine': 'Ghidra', 'revision': self.revision, 'complete': True, 'addresses': addresses}
+        if str(params.get('style') or '') == 'ir_sync':
+            asm_rows, raw_pcode_rows, high_pcode_rows = [], [], []
+            addr_map = {}
+            try:
+                listing = self.program.getListing()
+                for idx, ins in enumerate(each(listing.getInstructions(function.getBody(), True))):
+                    if idx >= 400:
+                        break
+                    iea = addrstr(ins.getAddress())
+                    ibytes = bytes(ins.getBytes()).hex() if hasattr(ins, 'getBytes') else ''
+                    asm_rows.append({'ea': iea, 'text': str(ins), 'bytes': ibytes})
+                    rp_ops = []
+                    for op in ins.getPcode():
+                        s_op = str(op)
+                        rp_ops.append(s_op)
+                        raw_pcode_rows.append({'ea': iea, 'op': s_op})
+                    addr_map[iea] = {'asm': str(ins), 'rawPcode': rp_ops, 'highPcode': []}
+                hf = result.getHighFunction()
+                if hf is not None:
+                    h_idx = 0
+                    for hop in each(hf.getPcodeOps()):
+                        if h_idx >= 800:
+                            break
+                        h_idx += 1
+                        st = hop.getSeqnum().getTarget() if hop.getSeqnum() is not None else None
+                        hea = addrstr(st) if st is not None else addrstr(function.getEntryPoint())
+                        hs = str(hop)
+                        high_pcode_rows.append({'ea': hea, 'mnemonic': str(hop.getMnemonic()), 'op': hs})
+                        if hea in addr_map:
+                            addr_map[hea]['highPcode'].append(hs)
+            except Exception as _sync_err:
+                addr_map['_error'] = str(_sync_err)
+            out['irSync'] = {
+                'schema': 'ig5.ir-sync.v1',
+                'ea': out['ea'],
+                'name': out['name'],
+                'layers': ['asm', 'raw_pcode', 'high_pcode', 'c_pseudocode'],
+                'asm': asm_rows,
+                'rawPcode': raw_pcode_rows,
+                'highPcode': high_pcode_rows,
+                'addressMap': addr_map,
+            }
+        return out
 
     def m_address_convert(self, params):
         from elf_addresses import program_mapping, convert

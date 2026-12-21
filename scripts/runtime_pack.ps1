@@ -7,7 +7,7 @@ $script:IG5RuntimeCaches = @('downloads', 'sessions', 'projects', 'native-build'
 $script:IG5PackRootFiles = @(
     '.gitattributes', '.gitignore', '.mcp.json', 'AGENTS.md', 'HARNESS_PLUGIN.md', 'LICENSE', 'README.md',
     'THIRD_PARTY_NOTICES.txt', 'advanced_tools.js', 'analysis_tools.js', 'capture_tools.js', 'client.js',
-    'cordis.patch.yml', 'engine_runtime.js', 'index.js', 'install.ps1', 'integration_tools.js',
+    'cordis.patch.yml', 'engine_runtime.js', 'index.js', 'install.ps1', 'install.sh', 'integration_tools.js',
     'llms.txt', 'mcp_server.js', 'package.json', 'semantic_diff.js', 'semantic_diff_async.js', 'semantic_diff_worker.js',
     'uninstall.ps1', 'workflow.js'
 )

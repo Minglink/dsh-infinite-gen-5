@@ -882,6 +882,11 @@
       "name": "mcp-bridge-regressions",
       "file": "scripts/test_mcp_bridge_regressions.mjs",
       "area": "MCP 路径、握手、实例切换、工作台快照与侧栏动作回归"
+    },
+    {
+      "name": "v2-upgrades",
+      "file": "scripts/test_v2_upgrades.mjs",
+      "area": "v2.0 六大支柱：跨平台工具链与 POSIX GDB/LLDB、4-in-1 scan(capa/FLOSS/YARA-ext/DIE)、现代语言/APK ARSC/ROMFS+CramFS、Unicorn OS 沙箱与 PE-sieve、SiMBA MBA + Triton/Mergen + 20k BSim Diff、Equiv Verifier + ImHex .hexpat + Tenet 时间轴"
     }
   ]
 }

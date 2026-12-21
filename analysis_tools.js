@@ -6,6 +6,7 @@ import { FirmwareJobs } from './source/firmware_jobs.js';
 import { normalizeHex } from './source/address_ref.js';
 import { analyzeJsApplicationStatic } from './source/native_rea_bridge.js';
 import { diffTraces } from './source/analysis_trace_diff.js';
+import { runModernLangRe } from './source/analysis_lang_re.js';
 
 const fail = (code, message) => { throw Object.assign(new Error(message), { code }); };
 const INPUT_LIMIT = { crypto: 1024 * 1024, protocol: 8 * 1024 * 1024 };
@@ -233,7 +234,7 @@ export function createAnalysisService(mgr, cfg) {
       if (args.action === 'result') {
         let record;
         try { record = artifacts.get(args.result_id); } catch (error) { if (error.code === 'ENOENT') fail('NOT_FOUND', 'No such analysis result'); throw error; }
-        if (!['apk', 'firmware', 'js_app', 'trace_diff'].includes(record.kind)) fail('INVALID_REF', 'Result belongs to a different analysis lane');
+        if (!['apk', 'firmware', 'js_app', 'trace_diff', 'lang_re'].includes(record.kind)) fail('INVALID_REF', 'Result belongs to a different analysis lane');
         return this.result(args.result_id, args.select);
       }
       if (args.action === 'trace_diff') {
@@ -244,12 +245,19 @@ export function createAnalysisService(mgr, cfg) {
         return { result_id: record.id, kind: 'trace_diff', action: 'trace_diff', association, ...compactAnalysis(bindRefs(diffReport, record.id)),
           note: 'Offline differential trace alignment only; no target execution.' };
       }
-      if (!['apk', 'firmware', 'unpack', 'js_app'].includes(args.action)) fail('INVALID_INPUT', 'action must be apk, firmware, unpack, js_app, trace_diff or result');
+      if (!['apk', 'firmware', 'unpack', 'js_app', 'lang_re'].includes(args.action)) fail('INVALID_INPUT', 'action must be apk, firmware, unpack, js_app, lang_re, trace_diff or result');
       const source = args.input;
       if (!source || typeof source !== 'object' || Array.isArray(source) || Object.keys(source).some(key => key !== 'path') || typeof source.path !== 'string') fail('INVALID_INPUT', 'ig5_package reads an explicit local file or directory: input={path}');
       if (args.select !== undefined || args.result_id !== undefined) fail('INVALID_INPUT', 'select and result_id are only used with action=result');
       const resolved = path.resolve(source.path), signal = mgr.scope?.getStore()?.signal;
       const association = { target: args.target ? path.resolve(args.target) : resolved };
+      if (args.action === 'lang_re') {
+        const report = await runModernLangRe(resolved, { cfg, signal });
+        mgr.checkCancelled();
+        const record = artifacts.save({ kind: 'lang_re', action: 'lang_re', association, input: { origin: { kind: 'file', path: resolved } }, result: report });
+        return { result_id: record.id, kind: 'lang_re', action: 'lang_re', association, input: record.input, ...compactAnalysis(bindRefs(report, record.id)),
+          note: 'Static modern-language analysis (Go .gopclntab, .NET CLR/CIL, Python .pyc, Flutter AOT, Hermes .hbc, Rust symbols); nothing was executed.' };
+      }
       if (args.action === 'js_app') {
         const report = analyzeJsApplicationStatic(resolved, { cfg, signal });
         mgr.checkCancelled();
@@ -371,8 +379,8 @@ export function defineAnalysisTools(mgr, cfg, render) {
       action: { type: 'string', enum: ['inspect', 'transform', 'recover', 'verify', 'result'] }, offset: { type: 'number' }, length: { type: 'number' }, output_limit: { type: 'number' }, expected: bytesProperty, recovery: recoveryProperty,
       recipe: { type: 'object', properties: { kind: { type: 'string', enum: ['xor', 'aes-cbc', 'aes-ctr', 'aes-gcm', 'gzip', 'zlib'] }, key: bytesProperty, key_ref: keyRefProperty, iv: bytesProperty, tag: bytesProperty, aad: bytesProperty, padding: { type: 'string', enum: ['none', 'pkcs7'] }, key_offset: { type: 'number' } }, required: ['kind'], additionalProperties: false },
     }),
-    tool('ig5_package', 'package', 'Static package analysis: apk, js_app (Electron/JS graph + native inventory), trace_diff, firmware/unpack, or result.', {
-      action: { type: 'string', enum: ['apk', 'firmware', 'unpack', 'js_app', 'trace_diff', 'result'] },
+    tool('ig5_package', 'package', 'Static package analysis: apk, js_app, lang_re (Go/.NET/pyc/Flutter/Hermes/Rust), trace_diff, firmware/unpack, or result.', {
+      action: { type: 'string', enum: ['apk', 'firmware', 'unpack', 'js_app', 'lang_re', 'trace_diff', 'result'] },
       input: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'], additionalProperties: false },
       trace_diff: {
         type: 'object',

@@ -1433,6 +1433,9 @@
             entropies: rows("entropies", "entropy").map(function (item) { return Object.assign({}, item, { name: String(item.name || item.segment || "未命名节段") }); }),
             crypto_markers: rows("crypto_markers", "crypto").map(function (item) { return typeof item === "string" ? { name: item } : Object.assign({}, item, { name: String(item.name || item.marker || "未命名常量") }); }),
             suspicious_apis: rows("suspicious_apis", "suspiciousApis").map(function (item) { return typeof item === "string" ? { api: item, module: "" } : Object.assign({}, item, { api: String(item.api || item.name || "未命名 API"), module: String(item.module || "") }); }),
+            capabilities: Array.isArray(data.capabilities) ? data.capabilities : (data.capabilities && Array.isArray(data.capabilities.matches) ? data.capabilities.matches : []),
+            flossStrings: data.flossStrings && typeof data.flossStrings === "object" ? data.flossStrings : null,
+            compilerFingerprints: Array.isArray(data.compilerFingerprints) ? data.compilerFingerprints : (data.compilerFingerprints && Array.isArray(data.compilerFingerprints.detections) ? data.compilerFingerprints.detections : []),
             truncated: data.truncated === true, coverage: data.coverage || {}, limits: data.limits || {}, sourceEngine: data.sourceEngine,
           };
         }
@@ -2197,6 +2200,41 @@
             )
           );
         }
+        function Ig5HexPatternOverlay(props) {
+          var presetPair = react.useState("pe_dos_nt"), preset = presetPair[0], setPreset = presetPair[1];
+          var resPair = react.useState(null), decoded = resPair[0], setDecoded = resPair[1];
+          var hex = String(props.hex || "").replace(/[^0-9a-fA-F]/g, "").slice(0, 1024);
+          react.useEffect(function () {
+            if (!hex || hex.length < 8) { setDecoded(null); return; }
+            var alive = true;
+            var q = new URLSearchParams({ type: "hexpat", preset: preset, hex: hex });
+            fetch("/ig5-data?" + q.toString()).then(function (r) { return r.json(); }).then(function (env) {
+              if (alive) setDecoded(env && env.data ? env.data : null);
+            }).catch(function () { if (alive) setDecoded(null); });
+            return function () { alive = false; };
+          }, [hex, preset]);
+          var fields = decoded && Array.isArray(decoded.fields) ? decoded.fields : [];
+          return el("div", { className: "ig5-card", style: { marginTop: 10 } },
+            el("div", { className: "ig5-card-title" },
+              el("span", { className: "ig5-card-title-text" }, "🧩 ImHex (.hexpat) 声明式结构模板叠加"),
+              el("select", { className: "ig5-select", "aria-label": "hexpat 模板", value: preset, onChange: function (e) { setPreset(e.target.value); } },
+                el("option", { value: "pe_dos_nt" }, "PE DOS Header"),
+                el("option", { value: "elf64_hdr" }, "ELF64 Header"),
+                el("option", { value: "macho64_hdr" }, "Mach-O 64 Header"),
+                el("option", { value: "zip_local" }, "ZIP Local Header"),
+                el("option", { value: "png_hdr" }, "PNG IHDR")
+              )
+            ),
+            fields.length ? el("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 6, maxHeight: 200, overflowY: "auto" } },
+              fields.map(function (f, i) {
+                return el("div", { key: i, className: "ig5-mono", style: { fontSize: 11, padding: "4px 8px", borderLeft: "3px solid " + (f.color || "#38bdf8"), background: "rgba(15,23,42,0.35)", borderRadius: 4 } },
+                  el("div", { style: { fontWeight: 600 } }, f.name + " (" + f.type + ")"),
+                  el("div", { className: "ig5-card-sub" }, f.offsetHex + " · " + String(f.valueHex || f.value))
+                );
+              })
+            ) : el("div", { className: "ig5-card-sub" }, "选择模板以按字段高亮解析当前十六进制窗口。")
+          );
+        }
         function Ig5IrView(props) {
           var levelPair = react.useState("high"), level = levelPair[0], setLevel = levelPair[1];
           var pair = react.useState({ loading: true, data: null, error: null }), state = pair[0], setState = pair[1];
@@ -2204,8 +2242,8 @@
           var readScope = (props.engine || "reverse") + "\n" + normalizedTarget(props.target) + "\n" + props.ea + "\n" + level + "\n" + JSON.stringify([props.session && props.session.key].concat(readIdentityFields.map(function (field) { return props.session && props.session[field]; })));
           react.useEffect(function () {
             var alive = true; setState({ scope: readScope, loading: true, data: null, error: null });
-            var type = level === "deobfuscate" ? "microcode" : "ir";
-            var query = level === "deobfuscate" ? { ea: props.ea, action: "deobfuscate", max_steps: 100000, max_evidence: 128 } : { ea: props.ea, level: level, limit: 120 };
+            var type = level === "deobfuscate" ? "microcode" : level === "ir_sync" ? "ir_sync" : "ir";
+            var query = level === "deobfuscate" ? { ea: props.ea, action: "deobfuscate", max_steps: 100000, max_evidence: 128 } : level === "ir_sync" ? { ea: props.ea } : { ea: props.ea, level: level, limit: 120 };
             readData(type, props.target, query, props.engine, props.session).then(function (data) { if (alive) setState({ scope: readScope, loading: false, data: data, error: null }); }).catch(function (error) { if (alive) setState({ scope: readScope, loading: false, data: null, error: String(error.message || error) }); });
             return function () { alive = false; };
           }, [readScope]);
@@ -2238,7 +2276,32 @@
                 routes.length ? el("div", null, el("b", null, "分发器入口路径"), el("pre", { className: "ig5-code-box ig5-mono" }, routeLines.join("\n\n")), routes.length > 8 ? el("p", { className: "ig5-card-sub" }, "摘要仅显示前 8 条分发器路径；其余见原始结果。") : null) : null);
             } else summary = el("p", { className: "ig5-card-sub" }, "未返回去混淆摘要；请查看原始结果中的状态。");
           }
-          return el("div", null, el("div", { className: "ig5-form-row" }, el("b", null, "Ghidra p-code · " + level), el("select", { className: "ig5-select", "aria-label": "p-code 层级", value: level, onChange: function (e) { setLevel(e.target.value); } }, el("option", { value: "high" }, "High p-code"), el("option", { value: "raw" }, "Raw p-code"), el("option", { value: "deobfuscate" }, "去混淆分析"))), el("p", { className: "ig5-card-sub" }, level === "deobfuscate" ? "基于真实 SSA 的有界常量传播、恒定分支和分发器路径分析。只生成分析覆盖层，不修改程序；未知内存、调用和间接跳转保留未决。" : "Ghidra IR 保留自身语义，不对应 Reverse 微码成熟度。"), summary, state.loading ? el("p", null, "读取 IR…") : state.error ? el("p", { className: "ig5-error", role: "alert" }, state.error) : el("pre", { className: "ig5-code-box ig5-mono", "aria-label": "IR 原始结果" }, serialized.slice(0, 64000)), serialized.length > 64000 ? el("p", { className: "ig5-card-sub" }, "视图已截断到 64,000 字符；请按范围读取完整工件。") : null);
+          var irSyncView = null;
+          if (level === "ir_sync" && !state.loading && !state.error && state.data && state.data.irSync) {
+            var sync = state.data.irSync;
+            var amap = sync.addressMap || {};
+            var addrs = Object.keys(amap).filter(function (k) { return k !== "_error"; }).slice(0, 80);
+            irSyncView = el("div", { className: "ig5-split-ide", style: { marginBottom: 10 }, "aria-label": "四层联动 IR 视图" },
+              el("div", { className: "ig5-split-pane" },
+                el("div", { className: "ig5-split-header" }, el("span", null, "📄 C 伪代码"), el("span", { className: "ig5-mono ig5-card-sub" }, sync.ea)),
+                el("pre", { className: "ig5-code-box ig5-mono", style: { margin: 0, maxHeight: 360 } }, renderHighlightedCode(state.data.code || ""))
+              ),
+              el("div", { className: "ig5-split-pane" },
+                el("div", { className: "ig5-split-header" }, el("span", null, "🔗 ASM ↔ Raw P-code ↔ High P-code"), el("span", { className: "ig5-mono ig5-card-sub" }, addrs.length + " 指令")),
+                el("div", { className: "ig5-code-box ig5-mono", style: { margin: 0, maxHeight: 360, fontSize: 11 } },
+                  addrs.map(function (eaKey) {
+                    var row = amap[eaKey] || {};
+                    return el("div", { key: eaKey, style: { padding: "4px 6px", borderBottom: "1px solid rgba(148,163,184,0.12)" } },
+                      el("div", { style: { fontWeight: 600 } }, eaKey + "  " + (row.asm || "")),
+                      row.rawPcode && row.rawPcode.length ? el("div", { className: "ig5-card-sub" }, "RAW: " + row.rawPcode.slice(0, 3).join(" ; ")) : null,
+                      row.highPcode && row.highPcode.length ? el("div", { style: { color: "var(--dsw-alias-brand-primary)" } }, "HIGH: " + row.highPcode.slice(0, 3).join(" ; ")) : null
+                    );
+                  })
+                )
+              )
+            );
+          }
+          return el("div", null, el("div", { className: "ig5-form-row" }, el("b", null, "Ghidra p-code · " + level), el("select", { className: "ig5-select", "aria-label": "p-code 层级", value: level, onChange: function (e) { setLevel(e.target.value); } }, el("option", { value: "high" }, "High p-code"), el("option", { value: "raw" }, "Raw p-code"), el("option", { value: "ir_sync" }, "4-Layer IR 联动 (ASM↔Raw↔High↔C)"), el("option", { value: "deobfuscate" }, "去混淆分析 (SSA+SiMBA)"))), el("p", { className: "ig5-card-sub" }, level === "deobfuscate" ? "基于真实 SSA 的有界常量传播、SiMBA 线性 MBA 代数化简、恒定分支和分发器路径分析。只生成分析覆盖层，不修改程序；未知内存、调用和间接跳转保留未决。" : level === "ir_sync" ? "同地址联动展示 ASM、Raw P-code、High P-code 与反编译 C 伪代码。" : "Ghidra IR 保留自身语义，不对应 Reverse 微码成熟度。"), summary, irSyncView, state.loading ? el("p", null, "读取 IR…") : state.error ? el("p", { className: "ig5-error", role: "alert" }, state.error) : el("pre", { className: "ig5-code-box ig5-mono", "aria-label": "IR 原始结果" }, serialized.slice(0, 64000)), serialized.length > 64000 ? el("p", { className: "ig5-card-sub" }, "视图已截断到 64,000 字符；请按范围读取完整工件。") : null);
         }
         function Ig5OverviewCard(props) {
           var approval = workbenchApproval(props.config);
@@ -2871,11 +2934,14 @@
                           : el("div", { style: { padding: 6 } }, el(CfgGraph, { cfg: cfg, onOpen: openBlock }))
                       )
                     ),
-                    // 视图 1d: ImHex 风格 16 列十六进制与 ASCII 检视器
+                    // 视图 1d: ImHex 风格 16 列十六进制与 ASCII 检视器 + .hexpat 结构模板叠加
                     viewMode === "hex" && (
                       !fnHex ? el("div", { style: { padding: 24 }, className: "ig5-card-sub" }, "正在读取函数入口 256 字节原始镜像…")
                         : fnHex.error ? el("div", { className: "ig5-error" }, fnHex.error)
-                        : renderImHexInspector(fnHex.hex || fnHex.bytes || fnHex.rawOutput || "", curCode.ea)
+                        : el("div", null,
+                            renderImHexInspector(fnHex.hex || fnHex.bytes || fnHex.rawOutput || "", curCode.ea),
+                            el(Ig5HexPatternOverlay, { hex: fnHex.hex || fnHex.bytes || "" })
+                          )
                     ),
                     // 视图 2: 控制流图 (CFG) 拓扑与 Mermaid
                     viewMode === "cfg" && (
@@ -3428,7 +3494,29 @@
                 }),
                 !suspApi.length ? el("span", { className: "ig5-card-sub" }, "当前导入范围暂无已知 API 线索；动态解析和内联实现仍需追踪。") : null
               )
-            )
+            ),
+            // MITRE ATT&CK / capa 行为能力画像 + DIE 指纹 + FLOSS 混淆字符串卡片
+            (d.capabilities.length || d.compilerFingerprints.length || (d.flossStrings && ((d.flossStrings.stackStrings && d.flossStrings.stackStrings.length) || (d.flossStrings.xorStrings && d.flossStrings.xorStrings.length)))) ? el(
+              "div",
+              { className: "ig5-card" },
+              el("div", { className: "ig5-card-title" },
+                el("span", { className: "ig5-card-title-text" }, "🛡️ ATT&CK 能力画像 (capa) · DIE 指纹 · FLOSS 混淆串"),
+                el("span", { className: "ig5-chip read ig5-mono" }, d.capabilities.length + " 项能力")
+              ),
+              d.compilerFingerprints.length ? el("div", { style: { display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 } },
+                d.compilerFingerprints.map(function (c, i) {
+                  return el("span", { key: "die-" + i, className: "ig5-chip read" }, "DIE: " + (c.name || c.kind || "unknown") + (c.category ? " [" + c.category + "]" : ""));
+                })
+              ) : null,
+              d.capabilities.length ? el("div", { style: { display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 } },
+                d.capabilities.map(function (cap, i) {
+                  return el("span", { key: "cap-" + i, className: "ig5-chip warn", title: (cap.tactic || "") + " " + (cap.attack || "") }, (cap.attack ? "[" + cap.attack + "] " : "") + (cap.name || cap.id));
+                })
+              ) : null,
+              d.flossStrings && ((d.flossStrings.stackStrings && d.flossStrings.stackStrings.length) || (d.flossStrings.xorStrings && d.flossStrings.xorStrings.length)) ? el("div", { className: "ig5-card-sub ig5-mono" },
+                "FLOSS 还原: " + (d.flossStrings.stackStrings || []).length + " 条栈字符串 · " + (d.flossStrings.xorStrings || []).length + " 条 XOR 加密字符串"
+              ) : null
+            ) : null
           );
         }
 

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { readAuditPage } from './audit_history.js';
 import { readInvestigationView } from './investigation_view.js';
 import { runKnowledge } from './knowledge_catalog.js';
+import { evaluateHexpat, HEXPAT_PRESETS } from './analysis_hexpat.js';
 
 // Existing read-only HTTP surface. Lifecycle and error formatting remain host-owned.
 export function installReadOnlyDataRoute(ctx, mgr, cfg, { diagAppend, publicEngineError }) {
@@ -10,12 +11,12 @@ export function installReadOnlyDataRoute(ctx, mgr, cfg, { diagAppend, publicEngi
     'funcs', 'decompile', 'xrefs', 'strings', 'listing', 'calls', 'bytes',
     'search', 'scan', 'struct', 'cfg', 'slice', 'fingerprint', 'approvals',
     'disasm', 'stack', 'switches', 'vtables', 'microcode', 'objc',
-    'ir', 'debug_state', 'analyses', 'analysis_result',
+    'ir', 'ir_sync', 'hexpat', 'debug_state', 'analyses', 'analysis_result',
     'capture_status', 'capture_history', 'capture_detail', 'investigation', 'knowledge',
   ]);
   const cacheableTypes = new Set([
     'funcs', 'decompile', 'xrefs', 'strings', 'listing', 'calls', 'bytes',
-    'scan', 'struct', 'cfg', 'slice', 'fingerprint', 'disasm', 'stack', 'switches', 'vtables', 'microcode', 'ir',
+    'scan', 'struct', 'cfg', 'slice', 'fingerprint', 'disasm', 'stack', 'switches', 'vtables', 'microcode', 'ir', 'ir_sync',
   ]);
   const readCache = new Map();
   const MAX_READ_CACHE = 192;
@@ -100,6 +101,16 @@ export function installReadOnlyDataRoute(ctx, mgr, cfg, { diagAppend, publicEngi
             } catch (error) { send(200, { error: publicEngineError(error, cfg) }); }
             return;
           }
+          if (type === 'hexpat' && url.searchParams.has('hex')) {
+            try {
+              const preset = url.searchParams.get('preset') || undefined;
+              const pattern = url.searchParams.get('pattern') || '';
+              const hex = url.searchParams.get('hex') || '';
+              const data = { ...evaluateHexpat(pattern, hex, { preset }), presets: Object.keys(HEXPAT_PRESETS) };
+              send(200, { type, data });
+            } catch (error) { send(200, { error: publicEngineError(error, cfg) }); }
+            return;
+          }
           if (type === 'debug_state') {
             if (engine && engine !== 'x64dbg') { send(400, { error: 'debug_state requires engine=x64dbg' }); return; }
             const debug = target ? mgr.sessions.get(mgr.sessionKey(target, 'x64dbg')) : [...mgr.sessions.values()].find((s) => s.engine === 'x64dbg');
@@ -139,11 +150,17 @@ export function installReadOnlyDataRoute(ctx, mgr, cfg, { diagAppend, publicEngi
           }
           if (type === 'funcs') {
             params.filter = url.searchParams.get('filter') || '';
+            if (url.searchParams.get('query')) params.query = url.searchParams.get('query');
             params.user_only = url.searchParams.get('user_only') === 'true';
           }
-          if (type === 'decompile') {
+          if (type === 'decompile' || type === 'ir_sync') {
             params.ea = url.searchParams.get('ea') || '';
             params.name = url.searchParams.get('name') || '';
+            if (type === 'ir_sync') params.style = 'ir_sync';
+          }
+          if (type === 'hexpat') {
+            params.ea = url.searchParams.get('ea') || '';
+            params.size = Math.min(4096, Math.max(16, Number(url.searchParams.get('size') || 256)));
           }
           if (type === 'xrefs') {
             params.ea = url.searchParams.get('ea') || '';
@@ -262,7 +279,18 @@ export function installReadOnlyDataRoute(ctx, mgr, cfg, { diagAppend, publicEngi
                 readCache.set(cacheKey, hit);
                 return hit;
               }
-              return mgr.rpc(session, type, params, 60_000).then((rpcData) => {
+              const rpcMethod = type === 'ir_sync' ? 'decompile' : type === 'hexpat' ? 'bytes' : type;
+              return mgr.rpc(session, rpcMethod, params, 60_000).then((rpcData) => {
+                if (type === 'hexpat' && rpcData && typeof rpcData.hex === 'string') {
+                  const preset = url.searchParams.get('preset') || undefined;
+                  const pattern = url.searchParams.get('pattern') || '';
+                  return {
+                    ...evaluateHexpat(pattern, rpcData.hex, { preset }),
+                    ea: rpcData.ea,
+                    presets: Object.keys(HEXPAT_PRESETS),
+                    ...(rpcData._ig5 ? { _ig5: rpcData._ig5 } : {}),
+                  };
+                }
                 if (cacheKey && rpcData && typeof rpcData === 'object' && !rpcData.error) {
                   readCache.set(cacheKey, rpcData);
                   if (readCache.size > MAX_READ_CACHE) readCache.delete(readCache.keys().next().value);

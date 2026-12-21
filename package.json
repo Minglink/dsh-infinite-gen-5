@@ -59,6 +59,7 @@
     "HARNESS_PLUGIN.md",
     "README.md",
     "install.ps1",
+    "install.sh",
     "uninstall.ps1",
     "LICENSE",
     "THIRD_PARTY_NOTICES.txt",
@@ -221,7 +222,9 @@
     "test:flow-pairs": "node --test scripts/test_flow_pair_sampling.mjs",
     "test:flow-pairs-runtime": "node scripts/test_flow_pair_sampling_runtime.mjs",
     "test:review-fixes": "node --test scripts/test_review_fixes.mjs scripts/test_capture_proxy.mjs && \".\\runtimes\\ghidra\\python\\python.exe\" -I -B scripts/test_runtime_policy.py",
-    "test:multihost": "node --test scripts/test_mcp_multihost.mjs scripts/test_mcp_bridge_regressions.mjs"
+    "test:multihost": "node --test scripts/test_mcp_multihost.mjs scripts/test_mcp_bridge_regressions.mjs",
+    "test:v2": "node --test scripts/test_v2_upgrades.mjs",
+    "accept:v2": "node scripts/accept_v2_live.mjs"
   },
   "dsh": {
     "id": "dsh-infinite-gen-5",

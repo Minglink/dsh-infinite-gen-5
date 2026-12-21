@@ -410,6 +410,10 @@ def open_component(component, found, src, start, ctx, depth, label, parent_dir):
         _filesystem(component, _Iter(lambda: fs.tar_entries(window)), ctx, depth, label, here)
     elif fid == 'zip':
         _filesystem(component, _Iter(lambda: fs.zip_entries(window)), ctx, depth, label, here)
+    elif fid == 'romfs':
+        _filesystem(component, fs.RomFS(window), ctx, depth, label, here)
+    elif fid == 'cramfs':
+        _filesystem(component, fs.CramFS(window), ctx, depth, label, here)
     elif fid == 'uimage':
         info = images.probe_uimage(src, start)
         for name, offset, length, meta in images.uimage_children(src, start, info):
@@ -640,7 +644,7 @@ def scan_firmware(path, *, extract_to=None, limits=None, deadline_seconds=300, s
         report = {'schema': SCHEMA, 'file': {'path': os.path.abspath(path), 'size': size, 'sha256': digest}, 'components': components, 'summary': summarize(components, ctx),
                   'extraction': None if extract_to is None else {'root': os.path.abspath(extract_to), 'files': len(ctx.written), 'bytes': ctx.budget.bytes, 'items': ctx.written[:2000], 'itemsTruncated': len(ctx.written) > 2000, 'skipped': ctx.skipped[:200]},
                   'limitsHit': sorted(ctx.limits_hit), 'components_total': ctx.budget.components,
-                  'notRun': ['execution of any extracted content', 'JFFS2 / UBIFS / CramFS / ROMFS content extraction (identified only)', 'zstd / LZ4 / LZO decompression (no decoder available)', 'signature or secure-boot verification',
+                  'notRun': ['execution of any extracted content', 'JFFS2 / UBIFS content extraction (identified only)', 'zstd / LZ4 / LZO decompression (no decoder available)', 'signature or secure-boot verification',
                              'recovery of deleted or unreferenced data'],
                   'note': 'Components are validated by their own headers; a component may still be a coincidence. Extraction writes sanitized names only: no links, devices or absolute paths are created.'}
         return report

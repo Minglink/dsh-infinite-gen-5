@@ -412,6 +412,17 @@ dsh-infinite-gen-5/
 - 多宿主更新按宿主继承工具集和审批策略。Claude Code 保留自定义环境变量和深层配置，DSH 完整重装保留本机插件设置。
 - 工作台显示实际审批状态、函数列表读取错误和重试入口。改进规则误报、ZIP 校验回归和缺语料报告。详见 [1.6.3 版本说明](docs/RELEASE_1.6.3.md)。
 
+### v2.0.0-alpha (六大开源逆向能力全面升级) · 2026-12-22
+
+基于 GitHub 开源逆向生态深度调研，在严格维持 **Full 44 工具面（18,527 / 19,000 tokens）** 与 **0 层间依赖违规** 的前提下，全量落地六大能力支柱并通过真机实机验收：
+
+- **支柱 1 · 跨平台 Lite Core 与 POSIX GDB/LLDB 动调适配** — 新增 `install.sh` / `scripts/install_multihost.sh`（Linux/macOS 一键接入四宿主）、`ig5_doctor(operation="toolchain")` 全平台本机工具链探测，以及 `adapters/posix_dbg/adapter.py`（GDB/MI2 & LLDB 无头调试适配器）
+- **支柱 2 · `ig5_scan` 4-in-1 静态分诊引擎** — 融合内置 **MITRE ATT&CK / MBC 行为能力规则（capa 风格）**、**FLOSS 栈字符串/单字节 XOR 自动还原**、**扩展 YARA（`yara_mode="extended"` 支持 `fullword`/`xor`/正则/跳距十六进制/`N of (...)`）** 与 **DIE 编译器/运行时/加壳指纹识别**
+- **支柱 3 · 现代语言 / APK 资源 / 固件提取深化** — 新增 `ig5_package(action="lang_re")` 一体化解析 **Go `.gopclntab` 无符号恢复（支持 Go 1.16–1.26+）**、**.NET ECMA-335/CIL 伪 C#**、**Python PEP-552 `.pyc` 反编译**、**Flutter/Dart AOT**、**React Native Hermes `.hbc`** 与 **Rust v0/legacy 符号还原**；新增 `resources.arsc` 纯 JS 解码器与 **ROMFS / CramFS** 固件只读提取器
+- **支柱 4 · OS 级 Unicorn 沙箱 + 桌面 Frida + Windows PE-sieve** — `ig5_emulate(mode="os_emulate")` 构建真实 Windows TEB/PEB/LDR + 导出表与 45+ Win32 API 沙箱及 Linux ELF64 系统调用沙箱；`ig5_dbg(backend="frida")` 支持桌面级 Frida 实时 API 监控（防重入护栏）；`ig5_dbg(op="sieve")` 支持只读 Windows 进程内存植入 PE / RWX / 内联 Hook 扫描
+- **支柱 5 · SiMBA 线性 MBA + Triton/Mergen 流水线 + SQLite FTS5 + 20k 大型 Diff** — 新增 `worker/mba_simplifier.py`（SiMBA 莫比乌斯反演自动化简多变量线性 MBA 并接入 Ghidra `ig5_microcode`）、`ig5_ir(level="devirt", devirt_backend="triton_mba")` 统一 Triton 符号执行 + SiMBA + Mergen 管线、`ig5_funcs(query=...)` SQLite FTS5 BM25 语义检索，以及支持 **20,000 函数** 的 BSim/Ghidriff 风格分桶对比与安全变更摘要
+- **支柱 6 · Unicorn 等价性验真 + 4 层联动 IR + ImHex `.hexpat` + Tenet 时间轴** — 新增 `ig5_emulate(mode="verify_equiv")` 自动化反编译-验证-反例生成、`ig5_decompile(style="ir_sync")` 四层地址联动（`ASM ↔ Raw P-code ↔ High P-code ↔ C`）、ImHex `.hexpat` 声明式结构体模板叠加、Tenet 时光机回溯索引及工作台 UI 集成。完整实机验收证据见 [v2.0 升级与实机验收报告](docs/V2_UPGRADE_ACCEPTANCE.md)。
+
 ### v1.6.2 · 2026-12-17
 
 - 多宿主安装器保留 Codex 相邻配置和 DSH 自定义设置。配置发生变化时为原文件创建独立备份。

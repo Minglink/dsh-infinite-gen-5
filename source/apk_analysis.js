@@ -9,6 +9,7 @@ import { ZipArchive } from './apk_zip.js';
 import { certificatesFromPkcs7, certificatesFromSigningBlock, describeCertificate } from './apk_der.js';
 import { DexFile } from './apk_dex.js';
 import { parseManifest } from './apk_manifest.js';
+import { parseResourcesArsc } from './apk_arsc.js';
 import { CATEGORIES, STRENGTH, classifyApi, classifyField, classifyInterface, classifyPermission, classifyString, classifySuperclass, evaluateChains } from './apk_rules.js';
 
 const fail = (code, message) => { throw Object.assign(new Error(message), { code }); };
@@ -187,6 +188,16 @@ export function analyzeApk(request) {
     if (hasManifest) { try { manifest = parseManifest(zip.read('AndroidManifest.xml', limits.manifestBytes)); } catch (error) { manifestError = { code: error.code || 'ERROR', message: String(error.message).slice(0, 200) }; } }
     else anomalies.push({ source: 'apk', code: 'no-manifest' });
 
+    let resources = null;
+    if (zip.byName.has('resources.arsc')) {
+      try {
+        resources = parseResourcesArsc(zip.read('resources.arsc', limits.arscBytes ?? 16 * 1024 * 1024));
+      } catch (error) {
+        resources = { ok: false, error: { code: error.code || 'ARSC_ERROR', message: String(error.message).slice(0, 200) } };
+        anomalies.push({ source: 'resources.arsc', code: 'arsc-unreadable', error: error.code || 'ERROR' });
+      }
+    }
+
     const dexReports = []; let dexTotal = 0;
     for (const name of dexNames.slice(0, limits.dexFiles)) {
       if (clock() > deadline) { state.limits.add('deadline'); break; }
@@ -266,6 +277,7 @@ export function analyzeApk(request) {
         entries: zip.entries.length, dexFiles: dexReports.filter(d => !d.error).length, classes: dexReports.reduce((n, d) => n + (d.classes ?? 0), 0), methods: dexReports.reduce((n, d) => n + (d.methods ?? 0), 0), nativeAbis: abis,
         permissions: permissions.length, components: manifest?.components.length ?? 0, certificates: signatures.certificates.map(c => c.sha256), indicators: { high: indicators.filter(i => i.severity === 'high').length, medium: indicators.filter(i => i.severity === 'medium').length, low: indicators.filter(i => i.severity === 'low').length } },
       manifest: manifest ?? { error: manifestError },
+      ...(resources ? { resources } : {}),
       permissions, signatures,
       dex: dexReports, nativeLibraries: { count: nativeLibs.length, abis, items: nativeLibs.slice(0, limits.nativeListed) }, nestedPayloads: probe.nested, highEntropyAssets: probe.blobs,
       capabilities: { categories: [...categories.values()].sort((a, b) => b.strength - a.strength || a.category.localeCompare(b.category)), rules: ruleStats, chains, declaredWithoutCode, usedWithoutPermission },
@@ -274,7 +286,7 @@ export function analyzeApk(request) {
       indicators, anomalies: anomalies.slice(0, 64),
       entries: { total: zip.entries.length, listed: zip.entries.slice(0, limits.entriesListed).map(e => ({ name: e.name, size: e.size, compressed: e.compressed, method: e.method })) },
       limitsHit: [...state.limits],
-      notRun: ['signature verification (certificates are identified, not checked against the signed content)', 'resources.arsc decoding', 'native library analysis (use the ELF/Ghidra tools on extracted libraries)', 'any execution of the sample'],
+      notRun: ['signature verification (certificates are identified, not checked against the signed content)', ...(resources?.ok ? [] : ['resources.arsc decoding (not present or unreadable)']), 'native library analysis (use the ELF/Ghidra tools on extracted libraries)', 'any execution of the sample'],
       note: 'Capability hits are leads about what the code can do. Ordinary apps use most of these APIs; judge by the call sites listed.',
     };
   } finally { zip.close(); }

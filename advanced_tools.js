@@ -1,6 +1,8 @@
 import { compareSemanticsAsync } from './semantic_diff_async.js';
 import { captureCffStateSource, admitCffStateSource } from './source/cff_state_workflow.js';
 import { runBootstrapUnpack, runAutoUnpack } from './source/native_bootstrap_unpack.js';
+import { runOsEmulate } from './source/native_os_emulate.js';
+import { runEquivVerify } from './source/native_equiv_verify.js';
 
 export function defineAdvancedTools(mgr, cfg, render) {
   const targetProperty = { type: 'string' };
@@ -25,6 +27,12 @@ export function defineAdvancedTools(mgr, cfg, render) {
         }
         if (name === 'ig5_emulate' && args.mode === 'auto_unpack') {
           return runAutoUnpack(cfg, mgr.analysis?.artifacts, args, mgr.scope?.getStore()?.signal);
+        }
+        if (name === 'ig5_emulate' && args.mode === 'os_emulate') {
+          return runOsEmulate(cfg, args, mgr.scope?.getStore()?.signal);
+        }
+        if (name === 'ig5_emulate' && args.mode === 'verify_equiv') {
+          return runEquivVerify(cfg, args, mgr.scope?.getStore()?.signal);
         }
         const selected = session(args);
         if (name === 'ig5_microcode' && args.action === 'deobfuscate' && selected.engine !== 'ghidra' && !(selected.engine === 'reverse' && cfg.reverseProvider !== 'commercial')) {
@@ -79,8 +87,8 @@ export function defineAdvancedTools(mgr, cfg, render) {
         return { left: args.left, right: args.right, ...await compareSemanticsAsync(left, right, args, mgr.scope?.getStore()?.signal) };
       },
     },
-    rpcTool('ig5_emulate', 'emulate', 'Isolated x86/x64/ARM64 CPU function, string-decoder, bootstrap_unpack, or auto_unpack (OEP + Scylla IAT PE rebuild; full-auto).',
-      { mode: { type: 'string', enum: ['function', 'decode_strings', 'bootstrap_unpack', 'auto_unpack'] },
+    rpcTool('ig5_emulate', 'emulate', 'Isolated x86/x64/ARM64 CPU function, string-decoder, os_emulate (PE/ELF64/shellcode), bootstrap_unpack, or auto_unpack.',
+      { mode: { type: 'string', enum: ['function', 'decode_strings', 'bootstrap_unpack', 'auto_unpack', 'os_emulate', 'verify_equiv'] },
         mark_immutable: { type: 'boolean' },
         min_calls: { type: 'number' },
         max_decoders: { type: 'number' },
@@ -95,6 +103,7 @@ export function defineAdvancedTools(mgr, cfg, render) {
         registers: { type: 'object', additionalProperties: { type: 'string' } },
         memory: { type: 'array', items: { type: 'object', properties: { ea, hex: { type: 'string' } }, required: ['ea', 'hex'], additionalProperties: false } },
         capture: { type: 'array', items: { type: 'object', properties: { ea, size: { type: 'number' } }, required: ['ea'], additionalProperties: false } },
+        verify: { type: 'object', additionalProperties: true },
         max_instructions: { type: 'number' }, timeout_ms: { type: 'number' } }),
   ];
 }
