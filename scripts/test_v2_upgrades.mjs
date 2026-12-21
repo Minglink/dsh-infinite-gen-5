@@ -414,3 +414,46 @@ test('Pillar 6: Equiv verifier (pass + counterexample), ImHex .hexpat evaluator,
   assert.equal(tl.lastWriteToMemory('0x7004', 4).step, 1);
   assert.equal(tl.summary().totalMemoryWrites, 1);
 });
+
+test('MCP Stdio end-to-end: v2 tools work without pre-opened Ghidra session', async () => {
+  const { spawn } = await import('node:child_process');
+  const readline = await import('node:readline');
+  const srv = spawn(process.execPath, [path.join(ROOT, 'mcp_server.js'), '--toolset', 'full', '--approval-policy', 'auto'], {
+    cwd: ROOT,
+    stdio: ['pipe', 'pipe', 'pipe'],
+    windowsHide: true,
+  });
+  let seq = 0;
+  const pending = new Map();
+  const rl = readline.createInterface({ input: srv.stdout });
+  rl.on('line', (line) => {
+    if (!line.trim().startsWith('{')) return;
+    const msg = JSON.parse(line);
+    if (msg.id && pending.has(msg.id)) {
+      const { resolve, reject } = pending.get(msg.id);
+      pending.delete(msg.id);
+      if (msg.error) reject(new Error(JSON.stringify(msg.error)));
+      else resolve(msg.result);
+    }
+  });
+  const rpc = (method, params = {}) => new Promise((resolve, reject) => {
+    const id = ++seq;
+    pending.set(id, { resolve, reject });
+    srv.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
+  });
+  try {
+    await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'ig5-v2-test', version: '1.0' } });
+    srv.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
+    const eqRes = await rpc('tools/call', {
+      name: 'ig5_emulate',
+      arguments: {
+        mode: 'verify_equiv',
+        verify: { code_hex: '4889c84831d04883c010c3', abi: 'win64', bits: 64, arg_count: 2, candidate: '(x ^ y) + 0x10', random_count: 8 },
+      },
+    });
+    assert.notEqual(eqRes.isError, true);
+    assert.equal(JSON.parse(eqRes.content[0].text).equivalenceVerified, true);
+  } finally {
+    try { srv.kill(); } catch {}
+  }
+});

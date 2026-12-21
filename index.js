@@ -1507,12 +1507,14 @@ export function apply(ctx, config = {}) {
           if (effectiveSignal?.aborted) throw new Error('IG5 operation cancelled');
           await mgr.memory.activate(execution?.agent);
           if (args.engine) engineId(args.engine);
-          const selected = !args.target && !isGlobal && !['ig5_open', 'ig5_doctor', 'ig5_bindiff', 'ig5_sync'].includes(definition.name)
-            && !definition.parameters.required?.includes('target') ? mgr.selectedTarget() : args.target;
-          if (selected) args = { ...args, target: selected };
           const standaloneKernel = (definition.name === 'ig5_ir' && ['kernel', 'trace', 'lift', 'project', 'xdec', 'devirt', 'trace_xdec'].includes(args.level))
             || (definition.name === 'ig5_emulate' && ['bootstrap_unpack', 'auto_unpack', 'os_emulate', 'verify_equiv'].includes(args.mode))
             || (definition.name === 'ig5_dbg' && (args.backend === 'frida' || args.op === 'sieve'));
+          const selected = !args.target && !isGlobal && !['ig5_open', 'ig5_doctor', 'ig5_bindiff', 'ig5_sync'].includes(definition.name)
+            && !definition.parameters.required?.includes('target')
+            ? (standaloneKernel ? (() => { try { return mgr.selectedTarget(); } catch { return undefined; } })() : mgr.selectedTarget())
+            : args.target;
+          if (selected) args = { ...args, target: selected };
           const session = selected && !isData && !standaloneKernel ? mgr.get(selected) : null;
           if (IG5_WRITE_TOOLS.has(definition.name)
             && !['ig5_emulate', 'ig5_capture_control', 'ig5_app_observe', 'ig5_dbg'].includes(definition.name)
