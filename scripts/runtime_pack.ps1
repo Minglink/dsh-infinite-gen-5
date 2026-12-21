@@ -393,14 +393,15 @@ function Test-IG5RuntimeVersion {
     param([string]$AssetVersion, [string]$PluginVersion)
     # 1.1/1.2/1.3 reuse the exact sealed 1.0.0 native engines; 1.4.0+ ships its own
     # verified headless-slim runtime manifest; 1.5.0 accepts exact 1.5.0, 1.4.0 slim, or 1.0.0 full donor;
-    # 1.6.2 and 1.6.3 accept only these prior donor versions in addition to an exact match.
+    # 1.6.x and 1.7.0 accept only these prior verified donor versions in addition to an exact match.
     return (
         $AssetVersion -ceq $PluginVersion -or
         ($PluginVersion -cin @('1.1.0','1.2.0','1.3.0') -and $AssetVersion -ceq '1.0.0') -or
         ($PluginVersion -ceq '1.5.0' -and $AssetVersion -cin @('1.0.0','1.4.0')) -or
         ($PluginVersion -ceq '1.6.1' -and $AssetVersion -cin @('1.0.0','1.4.0','1.6.0')) -or
         ($PluginVersion -ceq '1.6.2' -and $AssetVersion -cin @('1.0.0','1.4.0','1.6.0','1.6.1')) -or
-        ($PluginVersion -ceq '1.6.3' -and $AssetVersion -cin @('1.0.0','1.4.0','1.6.0','1.6.1','1.6.2'))
+        ($PluginVersion -ceq '1.6.3' -and $AssetVersion -cin @('1.0.0','1.4.0','1.6.0','1.6.1','1.6.2')) -or
+        ($PluginVersion -ceq '1.7.0' -and $AssetVersion -cin @('1.0.0','1.4.0','1.6.0','1.6.1','1.6.2','1.6.3'))
     )
 }
 
@@ -527,6 +528,9 @@ function Assert-IG5PluginSource {
     }
     if (Test-IG5VersionAtLeast $pkgVer '1.6.3') {
         $required += @('scripts/merge_mcp_config.mjs','docs/RELEASE_1.6.3.md')
+    }
+    if (Test-IG5VersionAtLeast $pkgVer '1.7.0') {
+        $required += @('install.sh','scripts/install_multihost.sh','docs/RELEASE_1.7.0.md','worker/os_emulator.py','worker/mba_simplifier.py','worker/modern_lang_re.py')
     }
     if (-not $CoreOnly) { $required += 'third_party/sources/manifest.json' }
     foreach ($skill in @('ig5-triage','ig5-deep-dive','ig5-patch-and-sign','ig5-diff','ig5-debug-live','ig5-crypto','ig5-protocol','ig5-reverse-agent')) { $required += "skills/$skill/SKILL.md" }

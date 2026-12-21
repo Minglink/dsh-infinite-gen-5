@@ -1,6 +1,6 @@
 {
   "name": "ig5_panel",
-  "version": "1.6.3",
+  "version": "1.7.0",
   "type": "module",
   "description": "Native Antigravity sidecar UI panel for Infinite Gen 5 (IG5) Reverse-Engineering Workbench"
 }

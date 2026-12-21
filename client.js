@@ -1,6 +1,6 @@
 (() => {
   try {
-    /* 无限五代 (dsh-infinite-gen-5) v1.6.3 一核四端 Pro RE IDE 逆向工程工作台
+    /* 无限五代 (dsh-infinite-gen-5) v1.7.0 一核四端 Pro RE IDE 逆向工程工作台
        视觉系统深度对齐专业逆向 IDE（IDA / Binary Ninja / ImHex）与多宿主原生主题（DSH / Antigravity / MCP）：
        - 全量采用自适应 CSS 变量 tokens (--dsw-alias-*, --ds-*, tabular-nums) + 赛博网格 CFG 拓扑画布
        - Pro 卡片容器 (.ig5-card)、顶边高亮统计磁贴 (.ig5-stat)、霓虹胶囊导航栏 (.ig5-kinds / .ig5-gran-btn)
@@ -19,7 +19,7 @@
         var inject = ["slots", "uiConversation"];
         var PLUGIN_ID = "dsh-infinite-gen-5";
         var PANEL_ID = "ig5-workbench-panel";
-        var VERSION = "1.6.3";
+        var VERSION = "1.7.0";
         var PROJECT_URL = "https://github.com/Minglink/dsh-infinite-gen-5";
         var WORKBENCH_TAB_LABEL = "IG5 逆向工作台";
         var IG5_FOCUS_KIND = "ig5";

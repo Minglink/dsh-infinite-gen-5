@@ -1,7 +1,7 @@
 {
   "name": "ig5-workbench",
-  "version": "1.6.3",
-  "description": "无限五代 (IG5 v1.6.3): Full-auto multi-host reverse-engineering workbench & MCP server with Ghidra static analysis, built-in xdec (AArch64/Mach-O), x64dbg headless debugging, Unicorn W->X auto-unpacking, PyInstaller/ASAR unpacking, 10-tab Pro RE IDE, and 9 workflow skills.",
+  "version": "1.7.0",
+  "description": "无限五代 (IG5 v1.7.0): Full-auto multi-host reverse-engineering workbench & MCP server with Ghidra static analysis, built-in xdec (AArch64/Mach-O), x64dbg/Frida/POSIX dynamic debugging, Unicorn OS sandbox & W->X auto-unpacking, 4-in-1 capa/FLOSS/YARA/DIE triage, Go/.NET/pyc/APK/Firmware RE, SiMBA+Triton deobfuscation, 10-tab Pro RE IDE, and 9 workflow skills.",
   "author": {
     "name": "Minglink",
     "url": "https://github.com/Minglink"

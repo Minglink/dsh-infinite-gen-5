@@ -56,13 +56,13 @@ try {
     Put (Join-Path $fixtureRoot 'optional-invalid\mergen\manifest.json') '{"files":[]}'
     Expect-Failure { Assert-IG5RuntimeExtensions (Join-Path $fixtureRoot 'optional-invalid') } 'manifest pin mismatch'
     Pass 'optional runtimes cannot replace fixed manifests with self-authenticated inventories'
-    foreach ($pair in @(@('1.0.0','1.0.0'), @('1.1.0','1.1.0'), @('1.0.0','1.1.0'), @('1.0.0','1.2.0'), @('1.2.0','1.2.0'), @('1.0.0','1.3.0'), @('1.3.0','1.3.0'), @('1.4.0','1.4.0'), @('1.5.0','1.5.0'), @('1.4.0','1.5.0'), @('1.0.0','1.5.0'), @('1.6.1','1.6.1'), @('1.6.0','1.6.1'), @('1.4.0','1.6.1'), @('1.0.0','1.6.1'), @('1.0.0','1.6.2'), @('1.4.0','1.6.2'), @('1.6.0','1.6.2'), @('1.6.1','1.6.2'), @('1.6.2','1.6.2'), @('1.0.0','1.6.3'), @('1.4.0','1.6.3'), @('1.6.0','1.6.3'), @('1.6.1','1.6.3'), @('1.6.2','1.6.3'), @('1.6.3','1.6.3'))) {
+    foreach ($pair in @(@('1.0.0','1.0.0'), @('1.1.0','1.1.0'), @('1.0.0','1.1.0'), @('1.0.0','1.2.0'), @('1.2.0','1.2.0'), @('1.0.0','1.3.0'), @('1.3.0','1.3.0'), @('1.4.0','1.4.0'), @('1.5.0','1.5.0'), @('1.4.0','1.5.0'), @('1.0.0','1.5.0'), @('1.6.1','1.6.1'), @('1.6.0','1.6.1'), @('1.4.0','1.6.1'), @('1.0.0','1.6.1'), @('1.0.0','1.6.2'), @('1.4.0','1.6.2'), @('1.6.0','1.6.2'), @('1.6.1','1.6.2'), @('1.6.2','1.6.2'), @('1.0.0','1.6.3'), @('1.4.0','1.6.3'), @('1.6.0','1.6.3'), @('1.6.1','1.6.3'), @('1.6.2','1.6.3'), @('1.6.3','1.6.3'), @('1.0.0','1.7.0'), @('1.4.0','1.7.0'), @('1.6.0','1.7.0'), @('1.6.1','1.7.0'), @('1.6.2','1.7.0'), @('1.6.3','1.7.0'), @('1.7.0','1.7.0'))) {
         Check (Test-IG5RuntimeVersion $pair[0] $pair[1]) "Expected asset $($pair[0]) to support plugin $($pair[1])"
     }
-    foreach ($pair in @(@('0.9.0','1.1.0'), @('1.2.0','1.1.0'), @('1.1.0','1.0.0'), @('1.0.0','0.9.0'), @('1.1.0','1.2.0'), @('1.0.0','1.2.1'), @('1.0.0','1.1.1'), @('1.0.0','1.1.0-beta.1'), @('1.0.0','1.4.0'), @('1.5.0','1.4.0'), @('1.6.1','1.6.0'), @('1.6.1','1.4.0'), @('1.0.0','1.6.4'), @('1.5.0','1.6.3'), @('1.6.3','1.6.2'), @('1.5.0','1.6.2'), @('1.6.2','1.6.1'), @('','1.1.0'), @('1.0.0 ','1.1.0'))) {
+    foreach ($pair in @(@('0.9.0','1.1.0'), @('1.2.0','1.1.0'), @('1.1.0','1.0.0'), @('1.0.0','0.9.0'), @('1.1.0','1.2.0'), @('1.0.0','1.2.1'), @('1.0.0','1.1.1'), @('1.0.0','1.1.0-beta.1'), @('1.0.0','1.4.0'), @('1.5.0','1.4.0'), @('1.6.1','1.6.0'), @('1.6.1','1.4.0'), @('1.0.0','1.6.4'), @('1.5.0','1.6.3'), @('1.6.3','1.6.2'), @('1.5.0','1.6.2'), @('1.6.2','1.6.1'), @('1.5.0','1.7.0'), @('1.7.0','1.6.3'), @('','1.1.0'), @('1.0.0 ','1.1.0'))) {
         Check (-not (Test-IG5RuntimeVersion $pair[0] $pair[1])) "Unexpected version reuse: $($pair[0]) -> $($pair[1])"
     }
-    Pass 'native runtime reuse accepts only declared version pairs through 1.6.3'
+    Pass 'native runtime reuse accepts only declared version pairs through 1.7.0'
 
     $descriptorFile = Join-Path $sourceRoot 'scripts\distribution.json'
     $descriptorHash = Get-IG5Hash $descriptorFile
@@ -161,6 +161,14 @@ try {
     }
     Assert-IG5PluginSource $pluginFixture -CoreOnly
     Pass '1.6.3 preflight rejects a missing settings merger or release notes'
+
+    Put (Join-Path $pluginFixture 'package.json') '{"name":"dsh-infinite-gen-5","version":"1.7.0"}'
+    foreach ($relative in @('install.sh','scripts/install_multihost.sh','docs/RELEASE_1.7.0.md','worker/os_emulator.py','worker/mba_simplifier.py','worker/modern_lang_re.py')) {
+        Expect-Failure { Assert-IG5PluginSource $pluginFixture -CoreOnly } $relative
+        Put (Resolve-IG5PackPath $pluginFixture $relative) 'required 1.7.0 file'
+    }
+    Assert-IG5PluginSource $pluginFixture -CoreOnly
+    Pass '1.7.0 preflight rejects missing v1.7.0 multi-platform installers, core workers or release notes'
 
     # Caller guards remain in all installation routes; the large installer regression
     # separately exercises native asset copying and user-profile non-mutation.
