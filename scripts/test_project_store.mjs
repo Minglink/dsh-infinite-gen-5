@@ -394,3 +394,21 @@ test('not-yet-created database paths through a directory alias cannot obtain two
   store.bumpRevision(first.attachmentId); store.closeAttachment(first.attachmentId);
   assert.equal(attach(store, identity, 'B', { databasePath: path.join(alias, 'future.db') }).dbRevision, 1);
 });
+
+test('stale lock tombstones are pruned with bounded retention while preserving recent entries', t => {
+  const { root, store } = fixture(t);
+  const oldTime = new Date(Date.now() - 2 * 3600_000);
+  for (let i = 0; i < 40; i++) {
+    const dir = path.join(root, `.projects-stale-lock-${randomUUID()}`);
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, 'owner.json'), JSON.stringify({ schema: 1, pid: 1, nonce: randomUUID() }));
+    if (i < 15) fs.utimesSync(dir, oldTime, oldTime);
+  }
+  const unrelated = path.join(root, '.projects-lock-keep.claim');
+  fs.mkdirSync(unrelated);
+  const pruned = store._pruneStaleTombstones({ maxAgeMs: 3600_000, keepRecent: 10, hardCap: 20 });
+  assert.ok(pruned >= 20, `expected aged/excess tombstones to be pruned, got ${pruned}`);
+  const remaining = fs.readdirSync(root).filter(n => n.startsWith('.projects-stale-lock-'));
+  assert.ok(remaining.length <= 20 && remaining.length >= 10, `unexpected remaining tombstones: ${remaining.length}`);
+  assert.equal(fs.existsSync(unrelated), true, 'non-tombstone claim directory must never be touched');
+});

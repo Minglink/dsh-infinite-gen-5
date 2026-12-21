@@ -207,6 +207,19 @@ assert.equal(controller.getToolset(), 'full');
 assert.equal((await invoke('toolset')).kind, 'success');
 assert.equal((await invoke('toolset core')).kind, 'success');
 assert.equal((await invoke('toolset broken')).kind, 'error');
+const resumeCalls = [];
+fixture.mgr.coordination = {
+  resumeControlGeneration(a, sourceKind, opts) {
+    resumeCalls.push({ agent: a, sourceKind, opts });
+    return { resumed: true, cancelled: false, generation: 1, cancelledGeneration: null, sourceKind };
+  },
+};
+const resumeRes = await invoke('resume');
+assert.equal(resumeRes.kind, 'success');
+assert.equal(resumeCalls.length, 1);
+assert.equal(resumeCalls[0].sourceKind, 'explicit-human-resume');
+assert.equal(JSON.parse(resumeRes.text).resumed, true);
+assert.equal((await invoke('resume extra')).kind, 'error');
 const abort = new AbortController(); abort.abort();
 assert.equal((await invoke('toolset full', { signal: abort.signal })).kind, 'error');
 assert.equal(controller.getToolset(), 'core');

@@ -226,9 +226,11 @@ User projects, sessions, downloads and build caches are excluded.
         'exit /b 0'
     ) -join "`r`n"
     [IO.File]::WriteAllText((Join-Path $stage 'uninstall.bat'), ($uninstallBat + "`r`n"), [Text.UTF8Encoding]::new($false))
-    $records = @(Get-IG5PackFiles $stage | Sort-Object FullName | ForEach-Object {
+    $stageFiles = @(Get-IG5PackFiles $stage | Sort-Object FullName)
+    $stageHashes = Get-IG5HashesParallel $stageFiles
+    $records = @($stageFiles | ForEach-Object {
         @{ path = Get-IG5RelativePath $stage $_.FullName; bytes = $_.Length;
-           sha256 = Get-IG5Hash $_.FullName }
+           sha256 = $stageHashes[$_.FullName] }
     })
     $manifest = @{ schemaVersion = 1; pluginVersion = $pluginVersion; version = $pluginVersion; platform = 'win32-x64'; createdAt = [DateTime]::UtcNow.ToString('o');
         engines = @('reverse', 'ghidra', 'x64dbg'); defaultEngine = 'reverse'; reverseProvider = 'bundled'; builtInProvider = 'ghidra'; publicToolCount = 44;

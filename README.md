@@ -215,8 +215,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\plugin\scripts\install_mul
 若你是从 `git clone` 源码仓运行（而非下载 `v1.6.3` 完整便携包），需先补齐原生引擎运行资产：
 
 ```powershell
-# 源码根目录自动拉取运行资产并安装 DSH 插件
-& .\install.ps1
+# 源码根目录自动拉取运行资产并安装 DSH 插件（Windows 11 建议显式带 -ExecutionPolicy Bypass）
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 
 # 源码仓一键同步到 Antigravity / Claude Code / Codex / DSH（已具备 runtimes/ 后执行）
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install_multihost.ps1 -Targets all
@@ -259,6 +259,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install_multihost.
 /ig5 open --engine ghidra <样本路径>
 /ig5 toolset full
 /ig5 toolset core
+/ig5 resume
 /ig5 deobfuscate --engine ghidra <十六进制函数地址> <样本路径>
 /ig5 state <轨迹JSON完整路径>
 /ig5 state-validate <推断报告UUID> <新轨迹JSON完整路径>

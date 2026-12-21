@@ -186,8 +186,8 @@ export function installWorkflow(ctx, { cfg, mgr, definitions, formatError = (err
 
   const command = {
     name: 'ig5',
-    description: '统一逆向工作流：引擎信息、打开样本、只读去混淆、协议状态建模与验证、导出副本、切换 Core8/Full 工具面。',
-    input: { hint: 'status | engines | open [--engine reverse|ghidra] <path> | deobfuscate [--engine reverse|ghidra] <ea> [path] | state <trace.json> | state-validate <report UUID> <trace.json> | export [path] | toolset [core|full]' },
+    description: '统一逆向工作流：引擎信息、打开样本、只读去混淆、协议状态建模与验证、导出副本、恢复取消锁存、切换 Core8/Full 工具面。',
+    input: { hint: 'status | engines | open [--engine reverse|ghidra] <path> | deobfuscate [--engine reverse|ghidra] <ea> [path] | state <trace.json> | state-validate <report UUID> <trace.json> | export [path] | toolset [core|full] | resume | unlock' },
     async handler(invocation) {
       try {
         if (disposed) throw new Error('IG5 workflow has been disposed');
@@ -221,9 +221,15 @@ export function installWorkflow(ctx, { cfg, mgr, definitions, formatError = (err
             state_model: action === 'state' ? { merge: 'future-equivalent', merge_depth: 2 } : { result_id: selected[1], model: 'prefix-tree' } }, invocation);
         } else if (action === 'toolset') {
           result = input ? setToolset(input.toLowerCase(), invocation) : snapshot(invocation);
+        } else if (action === 'resume' && !input) {
+          // Slash commands are direct human invocations, so /ig5 resume always provides an
+          // immediate Core-independent escape hatch to lift an active cancellation latch.
+          result = mgr.coordination?.resumeControlGeneration
+            ? mgr.coordination.resumeControlGeneration(invocation.agent, 'explicit-human-resume', { allowLocalFallback: invocation.agent?.session === undefined })
+            : { resumed: false, cancelled: false };
         } else if (action === 'unlock' || (action === 'quota' && (!input || input.toLowerCase() === 'unlimited' || input.toLowerCase() === 'clear'))) {
           result = mgr.coordination?.clearAllActiveBudgets ? mgr.coordination.clearAllActiveBudgets() : { ok: true, unlimited: true };
-        } else throw new Error('用法：/ig5 status | open <path> | deobfuscate <ea> [path] | state <trace.json> | state-validate <report UUID> <trace.json> | export [path] | toolset [core|full] | unlock');
+        } else throw new Error('用法：/ig5 status | open <path> | deobfuscate <ea> [path] | state <trace.json> | state-validate <report UUID> <trace.json> | export [path] | toolset [core|full] | resume | unlock');
         return { kind: 'success', text: JSON.stringify(result, null, 2) };
       } catch (error) {
         return { kind: 'error', text: formatError(error, cfg) };

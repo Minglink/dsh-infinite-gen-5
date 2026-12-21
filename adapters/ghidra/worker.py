@@ -144,6 +144,21 @@ def start_launcher(launcher, jpype):
         # using Java's Unicode CWD and this single allowlisted basename.
         launcher.vm_args.append('-Dig5.jpype.native_filename=_jpype.cp312-win_amd64.pyd')
         launcher.start()
+        # Normalize relative bootstrap classpath entries (e.g. org.jpype.jar, Utility.jar)
+        # to absolute paths once the JVM is running so delayed class/javac lookups remain
+        # valid after the process CWD is restored (issue #29).
+        try:
+            from java.lang import System as JavaSystem
+            raw_cp = JavaSystem.getProperty('java.class.path')
+            if raw_cp:
+                entries = str(raw_cp).split(os.pathsep)
+                normalized = [
+                    str((package_root / entry).resolve()) if entry and not os.path.isabs(entry) else entry
+                    for entry in entries
+                ]
+                JavaSystem.setProperty('java.class.path', os.pathsep.join(normalized))
+        except Exception as exc:
+            print('Failed to normalize java.class.path after bootstrap: ' + str(exc), file=sys.stderr)
     finally:
         core.__file__ = core_file
         launcher.class_path = original_classpath
@@ -310,10 +325,22 @@ class Worker:
 
     def m_doctor(self, params):
         from ghidra.framework import Application
+        extensions_info = {'userSettingsDir': None, 'installDirs': [], 'loaded': []}
+        try:
+            layout = Application.getApplicationLayout()
+            extensions_info['userSettingsDir'] = str(layout.getUserSettingsDir())
+            extensions_info['installDirs'] = [str(d) for d in layout.getExtensionInstallationDirs()]
+            extensions_info['loaded'] = sorted(
+                str(name) for name, mod in layout.getModules().items()
+                if 'Extension' in str(mod.getModuleRoot())
+            )
+        except Exception:
+            pass
         return {'ok': True, 'engine': 'Ghidra', 'version': str(Application.getApplicationVersion()),
                 'python': sys.version.split()[0], 'pyghidra': self.pyghidra.__version__,
                 'jpype': self.jpype.__version__, 'capabilities': sorted(METHODS),
                 'jvmBootstrap': self.jvm_bootstrap,
+                'extensions': extensions_info,
                 'analysisProfiles': {'default': 'interactive', 'interactive': {'skippedAnalyzers': ['Decompiler Parameter ID']}, 'full': {'skippedAnalyzers': []}},
                 'childProcessCleanup': 'Windows kill-on-job-close' if self.job_handle else 'host process-tree termination required',
                 'unsupported': ['dbg'] + ([] if os.name == 'nt' else ['emulate']),
@@ -333,7 +360,10 @@ class Worker:
         self.target = str(path)
         with path.open('rb') as stream:
             self.source_hash = hashlib.file_digest(stream, 'sha256').hexdigest()
-        identity = digest([str(params.get('database_key') or path), self.source_hash, '12.1.4', params.get('language'), params.get('compiler')])[:20]
+        id_parts = [str(params.get('database_key') or path), self.source_hash, '12.1.4', params.get('language'), params.get('compiler')]
+        if params.get('loader'):
+            id_parts.append(str(params['loader']))
+        identity = digest(id_parts)[:20]
         self.project_name = 'ig5-' + identity + ('-' + uuid.uuid4().hex[:8] if params.get('fresh') else '')
         started = time.monotonic()
         self.progress('loading', 0, detail=path.name)
@@ -342,6 +372,10 @@ class Worker:
         reused = existing is not None
         if not reused:
             loader = self.pyghidra.program_loader().source(str(path)).project(self.project).name('sample')
+            if params.get('loader'):
+                from java.lang import ClassLoader as JavaClassLoader
+                loader_cls = self.jpype.JClass(str(params['loader']), JavaClassLoader.getSystemClassLoader())
+                loader = loader.loaders(loader_cls)
             if params.get('language'):
                 loader = loader.language(str(params['language']))
             if params.get('compiler'):

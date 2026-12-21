@@ -218,6 +218,21 @@ test('Issue #40 regression: untouched session is not locked on abort; cancelled 
 
     const statusAfterResume = await tools.get('ig5_status').execute({}, { agent: agentA });
     assert.ok(Array.isArray(statusAfterResume.sessions));
+
+    // 6) Subagent abort (parent or child turn/end) MUST NOT lock the root session (issue #40)
+    const childSession = { id: 'sess-child-1', header: { id: 'sess-child-1', parentSession: sessionA.id } };
+    const childAgent = { id: 'sess-child-1', sessionId: 'sess-child-1', session: childSession };
+    emitAgent(childAgent);
+    emitSession(childSession, { type: 'turn/start', data: { turn: 1 } });
+    emitSession(childSession, { type: 'turn/end', data: { turn: 1, reason: { kind: 'aborted', reason: { kind: 'parent' } } } });
+    emitSession(childSession, { type: 'turn/end', data: { turn: 2, reason: { kind: 'aborted', reason: { kind: 'user' } } } });
+    const statusAfterChildAbort = await tools.get('ig5_status').execute({}, { agent: agentA });
+    assert.ok(Array.isArray(statusAfterChildAbort.sessions), 'Child subagent abort must not lock root session');
+
+    // 7) Clearing a host goal (/goal clear) MUST NOT lock the root session (issue #40)
+    emitSession(sessionA, { type: 'goal/change', data: { operation: 'clear' } });
+    const statusAfterGoalClear = await tools.get('ig5_status').execute({}, { agent: agentA });
+    assert.ok(Array.isArray(statusAfterGoalClear.sessions), 'goal/change clear must not lock IG5 tools');
   } finally {
     for (const fn of effects.reverse()) await fn();
     fs.rmSync(scratch, { recursive: true, force: true });

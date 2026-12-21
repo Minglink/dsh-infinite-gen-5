@@ -54,6 +54,50 @@ function Get-IG5Hash {
     try { return [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '').ToLowerInvariant() }
     finally { $sha.Dispose(); $stream.Dispose() }
 }
+function Get-IG5HashesParallel {
+    param([Parameter(Mandatory)][object[]]$Files)
+    $result = @{}
+    if (-not $Files.Count) { return $result }
+    if ($Files.Count -ge 32 -and $env:OS -eq 'Windows_NT') {
+        if (-not ('IG5FastHasher' -as [type])) {
+            Add-Type -TypeDefinition @"
+using System;
+using System.Collections.Concurrent;
+using System.IO;
+using System.Security.Cryptography;
+using System.Threading.Tasks;
+public static class IG5FastHasher {
+    public static ConcurrentDictionary<string, string> ComputeAll(string[] ioPaths) {
+        var map = new ConcurrentDictionary<string, string>(StringComparer.Ordinal);
+        Parallel.ForEach(ioPaths, new ParallelOptions { MaxDegreeOfParallelism = Math.Min(12, Math.Max(2, Environment.ProcessorCount)) }, p => {
+            using (var stream = new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.Read, 262144, FileOptions.SequentialScan))
+            using (var sha = SHA256.Create()) {
+                map[p] = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
+            }
+        });
+        return map;
+    }
+}
+"@
+        }
+        $ioMap = @{}
+        $ioList = New-Object 'System.Collections.Generic.List[string]'
+        foreach ($file in $Files) {
+            $full = if ($file -is [string]) { $file } else { [string]$file.FullName }
+            $io = ConvertTo-IG5IOPath $full
+            $ioMap[$full] = $io
+            $ioList.Add($io)
+        }
+        $computed = [IG5FastHasher]::ComputeAll($ioList.ToArray())
+        foreach ($full in $ioMap.Keys) { $result[$full] = $computed[$ioMap[$full]] }
+        return $result
+    }
+    foreach ($file in $Files) {
+        $full = if ($file -is [string]) { $file } else { [string]$file.FullName }
+        $result[$full] = Get-IG5Hash $full
+    }
+    return $result
+}
 function Read-IG5Text { param([string]$Path) return [IO.File]::ReadAllText((ConvertTo-IG5IOPath $Path), [Text.Encoding]::UTF8) }
 
 function Assert-IG5NoReparsePath {
@@ -308,17 +352,22 @@ function Assert-IG5RuntimePack {
     }
     $extensions = Assert-IG5RuntimeExtensions $base
     $actual = @(Get-IG5PackFiles $base | Where-Object { -not $extensions.ContainsKey((Get-IG5RelativePath $base $_.FullName)) })
-    $runtimeChecked = 0
+    $toHash = @()
     foreach ($file in $actual) {
         $relative = Get-IG5RelativePath $base $file.FullName
         if ($relative -eq 'manifest.json') { continue }
         if (-not $records.ContainsKey($relative)) { throw "运行包含未登记文件: $relative" }
-        $hash = Get-IG5Hash $file.FullName
+        $toHash += $file
+    }
+    if ($toHash.Count -ne $records.Count) { throw '运行包清单与实际文件数量不符' }
+    $computedHashes = Get-IG5HashesParallel $toHash
+    $runtimeChecked = 0
+    foreach ($file in $toHash) {
+        $relative = Get-IG5RelativePath $base $file.FullName
+        $hash = $computedHashes[$file.FullName]
         if (-not $hash.Equals([string]$records[$relative].sha256, [StringComparison]::OrdinalIgnoreCase)) { throw "运行包 SHA-256 不符: $relative" }
         $runtimeChecked++
-        if ($runtimeProgress -and $runtimeChecked % 4096 -eq 0) { Write-Host "[VERIFY] runtime SHA-256: $runtimeChecked / $($records.Count)" }
     }
-    if (($actual.Count - $(if (Test-IG5Path (Join-Path $base 'manifest.json')) { 1 } else { 0 })) -ne $records.Count) { throw '运行包清单与实际文件数量不符' }
     if ($runtimeProgress) { Write-Host "[OK] runtime SHA-256: $runtimeChecked files verified" }
     return [pscustomobject]@{ Root = $base; Manifest = $manifest; ManifestPath = $manifestPath; Records = $records; Legacy = [bool]$prefix; Files = $records.Count }
 }
@@ -394,55 +443,15 @@ function Assert-IG5FileInventory {
         if (-not $records.ContainsKey($relative)) { throw "安装源含未登记文件: $Label/$relative" }
     }
     if ($actual.Count -ne $records.Count) { throw "安装源清单数量不符: $Label" }
-    if ($actual.Count -ge 64 -and $env:OS -eq 'Windows_NT') {
-        if (-not ('IG5FastHasher' -as [type])) {
-            Add-Type -TypeDefinition @"
-using System;
-using System.Collections.Concurrent;
-using System.IO;
-using System.Security.Cryptography;
-using System.Threading.Tasks;
-public static class IG5FastHasher {
-    public static ConcurrentDictionary<string, string> ComputeAll(string[] ioPaths) {
-        var map = new ConcurrentDictionary<string, string>(StringComparer.Ordinal);
-        Parallel.ForEach(ioPaths, new ParallelOptions { MaxDegreeOfParallelism = Math.Min(12, Math.Max(2, Environment.ProcessorCount)) }, p => {
-            using (var stream = new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.Read, 262144, FileOptions.SequentialScan))
-            using (var sha = SHA256.Create()) {
-                map[p] = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
-            }
-        });
-        return map;
-    }
-}
-"@
+    $computed = Get-IG5HashesParallel $actual
+    $checked = 0
+    foreach ($file in $actual) {
+        $relative = Get-IG5RelativePath $Root $file.FullName
+        $actualHash = $computed[$file.FullName]
+        if ($actualHash -ne [string]$records[$relative].sha256) {
+            throw "安装源 SHA-256 不符: $Label/$relative`nExpected SHA-256: $($records[$relative].sha256)`nActual SHA-256: $actualHash`nBytes: $($file.Length). Do not edit the manifest or skip validation. For immutable asset repair use install.ps1 -RepairAssets with the pinned original ZIP via -DistributionArchive, or verified -DistributionRoot. Existing DSH installation is unchanged."
         }
-        $ioMap = @{}
-        $ioList = New-Object 'System.Collections.Generic.List[string]'
-        foreach ($file in $actual) {
-            $io = ConvertTo-IG5IOPath $file.FullName
-            $ioMap[$file.FullName] = $io
-            $ioList.Add($io)
-        }
-        $computed = [IG5FastHasher]::ComputeAll($ioList.ToArray())
-        foreach ($file in $actual) {
-            $relative = Get-IG5RelativePath $Root $file.FullName
-            $actualHash = $computed[$ioMap[$file.FullName]]
-            if ($actualHash -ne [string]$records[$relative].sha256) {
-                throw "安装源 SHA-256 不符: $Label/$relative`nExpected SHA-256: $($records[$relative].sha256)`nActual SHA-256: $actualHash`nBytes: $($file.Length). Do not edit the manifest or skip validation. For immutable asset repair use install.ps1 -RepairAssets with the pinned original ZIP via -DistributionArchive, or verified -DistributionRoot. Existing DSH installation is unchanged."
-            }
-        }
-        $checked = $actual.Count
-    } else {
-        $checked = 0
-        foreach ($file in $actual) {
-            $relative = Get-IG5RelativePath $Root $file.FullName
-            $actualHash = Get-IG5Hash $file.FullName
-            if ($actualHash -ne [string]$records[$relative].sha256) {
-                throw "安装源 SHA-256 不符: $Label/$relative`nExpected SHA-256: $($records[$relative].sha256)`nActual SHA-256: $actualHash`nBytes: $($file.Length). Do not edit the manifest or skip validation. For immutable asset repair use install.ps1 -RepairAssets with the pinned original ZIP via -DistributionArchive, or verified -DistributionRoot. Existing DSH installation is unchanged."
-            }
-            $checked++
-            if ($progress -and $checked % 4096 -eq 0) { Write-Host "[VERIFY] $progressLabel SHA-256: $checked / $($Files.Count)" }
-        }
+        $checked++
     }
     if ($progress) { Write-Host "[OK] $progressLabel SHA-256: $checked files verified" }
 }
@@ -451,10 +460,14 @@ function Get-IG5CoreInventory {
     param([string]$Root)
     # Freeze plugin code before any potentially long asset preparation. Assets
     # are validated independently against their immutable distribution pins.
-    foreach ($file in Get-IG5PackFiles $Root) {
+    $coreFiles = @(Get-IG5PackFiles $Root | Where-Object {
+        $relative = Get-IG5RelativePath $Root $_.FullName
+        -not $relative.StartsWith('runtimes/', [StringComparison]::OrdinalIgnoreCase) -and -not $relative.StartsWith('third_party/sources/', [StringComparison]::OrdinalIgnoreCase)
+    })
+    $hashes = Get-IG5HashesParallel $coreFiles
+    foreach ($file in $coreFiles) {
         $relative = Get-IG5RelativePath $Root $file.FullName
-        if ($relative.StartsWith('runtimes/', [StringComparison]::OrdinalIgnoreCase) -or $relative.StartsWith('third_party/sources/', [StringComparison]::OrdinalIgnoreCase)) { continue }
-        @{path=$relative;bytes=$file.Length;sha256=(Get-IG5Hash $file.FullName)}
+        @{path=$relative;bytes=$file.Length;sha256=$hashes[$file.FullName]}
     }
 }
 

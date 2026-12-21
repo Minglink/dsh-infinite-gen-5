@@ -74,6 +74,7 @@ try {
   const doctor = await rpc('doctor');
   assert.equal(doctor.version, '12.1.4'); assert.equal(doctor.ok, true);
   if (/[^\x00-\x7f]/.test(manifest.pythonExe)) assert.equal(doctor.jvmBootstrap, 'relative-classpath');
+  assert(doctor.extensions && Array.isArray(doctor.extensions.installDirs) && doctor.extensions.installDirs.length > 0 && Array.isArray(doctor.extensions.loaded));
   assert(doctor.analysisProfileScope.includes('batch Decompiler Parameter ID'));
   assert.equal((await rpc('stats')).open, false);
   check('independent runtime', doctor);
@@ -214,7 +215,9 @@ try {
   assert.equal(armEmulated.arch, 'arm64'); assert.equal(armEmulated.idb_modified, false);
   await rpc('close'); assert.deepEqual(await readFile(armPath), armBytes);
   check('ARM64 ELF typed p-code and isolated CPU emulation', armEmulated.return_value);
-  assert.deepEqual(await readFile(target), fixture.image); assert(!protocolError); check('source untouched, stable project reuse and strict JSONL');
+  assert.deepEqual(await readFile(target), fixture.image); assert(!protocolError);
+  assert.doesNotMatch(stderr, /error reading .*(Utility\.jar|org\.jpype\.jar)/i, 'relative bootstrap classpath must be normalized to absolute paths');
+  check('source untouched, stable project reuse and strict JSONL');
   console.log('Ghidra integration passed; artifacts:', temp);
 } catch (error) {
   console.error(error.stack, '\nWORKER STDERR:\n', stderr, '\nArtifacts:', temp);

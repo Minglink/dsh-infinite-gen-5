@@ -76,7 +76,50 @@ export class ProjectStore {
     this.lockFile = path.join(this.root, 'projects.lock');
     fs.mkdirSync(this.root, { recursive: true });
     if (ownProcessIdentity === undefined) ownProcessIdentity = processIdentity(process.pid);
+    this._writesSincePrune = 0;
     this._read();
+    try { this._pruneStaleTombstones(); } catch { /* best-effort startup maintenance */ }
+  }
+
+  /**
+   * Bound accumulation of `.projects-stale-lock-<uuid>` tombstones left by normal lock release
+   * and dead-owner recovery. Recent tombstones are always preserved so delayed contenders cannot
+   * move a replacement lock; only aged or excess tombstones beyond the active contention window
+   * are safely removed without following symlinks.
+   */
+  _pruneStaleTombstones({ maxAgeMs = 3600_000, keepRecent = 32, hardCap = 128 } = {}) {
+    let entries;
+    try { entries = fs.readdirSync(this.root); } catch { return 0; }
+    const candidates = [];
+    for (const name of entries) {
+      if (!/^\.projects-stale-lock-[0-9a-f-]{36}$/.test(name)) continue;
+      const full = path.join(this.root, name);
+      try {
+        const st = fs.lstatSync(full);
+        if (!st.isDirectory() || st.isSymbolicLink()) continue;
+        candidates.push({ full, mtimeMs: st.mtimeMs });
+      } catch { /* ignore vanished entry */ }
+    }
+    if (candidates.length <= keepRecent) return 0;
+    candidates.sort((a, b) => b.mtimeMs - a.mtimeMs);
+    const now = Date.now();
+    let pruned = 0;
+    for (let i = keepRecent; i < candidates.length; i++) {
+      const item = candidates[i];
+      if (i < hardCap && (now - item.mtimeMs) < maxAgeMs) continue;
+      try {
+        const ownerFile = path.join(item.full, 'owner.json');
+        try {
+          const ost = fs.lstatSync(ownerFile);
+          if (ost.isFile() && !ost.isSymbolicLink()) fs.unlinkSync(ownerFile);
+        } catch (err) {
+          if (err.code !== 'ENOENT') continue;
+        }
+        fs.rmdirSync(item.full);
+        pruned += 1;
+      } catch { /* ignore concurrent removal or non-empty dir */ }
+    }
+    return pruned;
   }
 
   _read() {
@@ -188,6 +231,11 @@ export class ProjectStore {
         if (temporary && fs.existsSync(temporary)) fs.unlinkSync(temporary);
         metadataStage = 'lock-release';
         this._releaseLock(lock);
+        this._writesSincePrune = (this._writesSincePrune || 0) + 1;
+        if (this._writesSincePrune >= 64) {
+          this._writesSincePrune = 0;
+          try { this._pruneStaleTombstones(); } catch { /* best-effort maintenance */ }
+        }
       } catch (error) {
         if (primaryFailure) Object.assign(primaryFailure, { metadataCleanupConfirmed: false, metadataCleanupError: { code: error.code || 'METADATA_CLEANUP_FAILED', stage: metadataStage } });
         else { Object.assign(error, { metadataPublished, metadataStage, metadataCleanupConfirmed: false }); throw error; }

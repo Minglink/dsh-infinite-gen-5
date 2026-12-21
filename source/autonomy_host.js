@@ -311,7 +311,9 @@ export function installAutonomyHost(ctx, { cfg, getManager }) {
       openHumanTurnBySession.set(session.id, false);
       const reason = event.data?.reason;
       const abortedKind = reason?.kind === 'aborted' ? (reason.reason?.kind || 'user') : null;
-      if (abortedKind && ['user', 'parent'].includes(abortedKind) && agent && mgr?.coordination) {
+      // Only a user-initiated abort on the root session latches root-level IG5 cancellation.
+      // Aborting a child subagent (abortedKind === 'parent' or non-root agent) must never lock the root session.
+      if (abortedKind === 'user' && agent && isRootAgent(ctx, agent) && mgr?.coordination) {
         try {
           const coordOpts = { allowLocalFallback: agent.session === undefined };
           const status = mgr.coordination.controlStatus(agent, coordOpts);
@@ -326,8 +328,17 @@ export function installAutonomyHost(ctx, { cfg, getManager }) {
 
     if (event.type === 'goal/change') {
       const op = event.data?.operation;
-      if (['pause', 'clear'].includes(op) && agent && mgr?.coordination) {
-        try { mgr.coordination.acceptCancel(agent, `host-goal-${op}`); } catch { /* ignore */ }
+      // Clearing a goal (/goal clear) removes the goal and must NOT lock IG5 business tools.
+      // Pausing a goal only latches cancellation when the root session has active IG5 history/state.
+      if (op === 'pause' && agent && isRootAgent(ctx, agent) && mgr?.coordination) {
+        try {
+          const coordOpts = { allowLocalFallback: agent.session === undefined };
+          const status = mgr.coordination.controlStatus(agent, coordOpts);
+          const rootTask = resolveRootStore(mgr)?.latestForSession?.(status.rootId || agent.id);
+          if (status.hasHistory || (status.cleanupReservations && status.cleanupReservations.length > 0) || rootTask) {
+            mgr.coordination.acceptCancel(agent, `host-goal-${op}`, coordOpts);
+          }
+        } catch { /* ignore */ }
       } else if (['resume', 'create'].includes(op) && agent && mgr?.coordination) {
         try { mgr.coordination.resumeControlGeneration(agent, `host-goal-${op}`); } catch { /* ignore */ }
         if (op === 'resume' && event.data?.goal?.id && mgr) {
