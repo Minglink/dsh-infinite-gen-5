@@ -18,6 +18,7 @@ import { apply } from './index.js';
 import { createIg5McpHost } from './source/mcp_host_bridge.js';
 
 const SUPPORTED_PROTOCOLS = [
+  '2025-11-25',
   '2025-06-18',
   '2025-03-26',
   '2024-11-05',
@@ -109,7 +110,7 @@ async function handleRequest(msg) {
             serverInfo: {
               name: 'ig5-workbench',
               title: '无限五代 IG5 Reverse-Engineering Workbench',
-              version: '1.7.0',
+              version: '1.7.1',
             },
             instructions: initializationInstructions(),
           },

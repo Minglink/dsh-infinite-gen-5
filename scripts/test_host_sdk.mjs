@@ -19,25 +19,61 @@ function option(name, fallback) {
 }
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pluginRoot = path.resolve(option('--plugin-root', process.env.IG5_PLUGIN_UNDER_TEST || path.join(here, '..')));
-const asar = path.resolve(option('--asar', process.env.IG5_TEST_ASAR || path.join(process.env.LOCALAPPDATA || '', 'Programs', 'DeepSeek Harness', 'resources', 'app.asar')));
+const defaultAsar = path.join(process.env.LOCALAPPDATA || '', 'Programs', 'DeepSeek Harness', 'resources', 'app.asar');
+const defaultUnpacked = path.join(process.env.LOCALAPPDATA || '', 'Programs', 'DeepSeek Harness', 'resources', 'app');
+const requestedSdkSource = option('--asar', process.env.IG5_TEST_ASAR || (fs.statSync(defaultAsar, { throwIfNoEntry: false })?.isFile() ? defaultAsar : defaultUnpacked));
+const asar = path.resolve(requestedSdkSource);
 const explicitEvidence = process.argv.includes('--evidence') || Boolean(process.env.IG5_SDK_EVIDENCE);
 const reportRoot = path.resolve(option('--evidence', process.env.IG5_SDK_EVIDENCE || path.join(os.tmpdir(), `ig5-host-sdk-${randomUUID()}`)));
-assert(fs.statSync(asar, { throwIfNoEntry: false })?.isFile(),
-  `DSH SDK archive unavailable at ${asar}. Set IG5_TEST_ASAR or --asar to a verified DSH app.asar archive.`);
+const sdkSourceStat = fs.statSync(asar, { throwIfNoEntry: false });
+assert(sdkSourceStat?.isFile() || sdkSourceStat?.isDirectory(),
+  `DSH SDK archive or unpacked directory unavailable at ${asar}. Set IG5_TEST_ASAR or --asar to a verified DSH app.asar archive or unpacked app/npm directory.`);
 assert(fs.statSync(path.join(pluginRoot, 'index.js')).isFile(), 'IG5 plugin entry is required');
 assert(reportRoot !== pluginRoot && !reportRoot.startsWith(pluginRoot + path.sep), 'Evidence must be outside the plugin under test');
 fs.mkdirSync(reportRoot, { recursive: true });
 const sdkRoot = fs.mkdtempSync(path.join(reportRoot, 'sdk-'));
 const runRoot = fs.mkdtempSync(path.join(reportRoot, 'isolated-profile-'));
-const fd = fs.openSync(asar, 'r');
-const first = Buffer.alloc(8); fs.readSync(fd, first, 0, 8, 0);
-const headerSize = first.readUInt32LE(4);
-assert(headerSize > 8 && headerSize <= 16 * 1024 * 1024, 'ASAR header budget');
-const header = Buffer.alloc(headerSize); fs.readSync(fd, header, 0, header.length, 8);
-const inventory = JSON.parse(header.subarray(8, 8 + header.readUInt32LE(4)).toString());
-const entry = filename => filename.split('/').reduce((node, part) => node?.files?.[part], inventory);
+const isDirectorySource = sdkSourceStat.isDirectory();
+const dshPrefix = isDirectorySource
+  ? (fs.statSync(path.join(asar, 'dsh', 'node_modules'), { throwIfNoEntry: false })?.isDirectory() ? 'dsh/' : '')
+  : 'dsh/';
+let fd = null;
+let headerSize = 0;
+let inventory = null;
+if (!isDirectorySource) {
+  fd = fs.openSync(asar, 'r');
+  const first = Buffer.alloc(8); fs.readSync(fd, first, 0, 8, 0);
+  headerSize = first.readUInt32LE(4);
+  assert(headerSize > 8 && headerSize <= 16 * 1024 * 1024, 'ASAR header budget');
+  const header = Buffer.alloc(headerSize); fs.readSync(fd, header, 0, header.length, 8);
+  inventory = JSON.parse(header.subarray(8, 8 + header.readUInt32LE(4)).toString());
+}
+function dirNode(relPath) {
+  const target = path.resolve(asar, relPath);
+  const st = fs.statSync(target, { throwIfNoEntry: false });
+  if (!st) return null;
+  if (st.isDirectory()) {
+    const files = {};
+    for (const dirent of fs.readdirSync(target, { withFileTypes: true })) {
+      files[dirent.name] = dirent.isDirectory() ? { files: true, _rel: `${relPath}/${dirent.name}` } : { size: 0 };
+    }
+    return { files };
+  }
+  return { size: st.size };
+}
+const entry = filename => isDirectorySource
+  ? dirNode(filename)
+  : filename.split('/').reduce((node, part) => node?.files?.[part], inventory);
 let copiedBytes = 0, copiedFiles = 0;
 function read(filename) {
+  if (isDirectorySource) {
+    const target = path.resolve(asar, filename);
+    const st = fs.statSync(target, { throwIfNoEntry: false });
+    assert(st?.isFile(), `SDK file required: ${filename}`);
+    copiedBytes += st.size; copiedFiles++;
+    assert(copiedBytes <= 128 * 1024 * 1024 && copiedFiles <= 8192, 'SDK extraction budget');
+    return fs.readFileSync(target);
+  }
   const info = entry(filename);
   assert(info && !info.files && !info.unpacked && Number.isSafeInteger(info.size), `Packed SDK file required: ${filename}`);
   copiedBytes += info.size; copiedFiles++;
@@ -49,9 +85,9 @@ function read(filename) {
 const application = JSON.parse(read('package.json'));
 // DSH compatibility preflight reads the app-boot package identity, which can
 // differ from an Electron wrapper or a community build's display version.
-const appBoot = JSON.parse(read('dsh/node_modules/@deepseek-ai/dsh-app-boot/package.json'));
+const appBoot = JSON.parse(read(`${dshPrefix}node_modules/@deepseek-ai/dsh-app-boot/package.json`));
 const runtimeVersion = appBoot.version;
-const bootSourcePath = 'dsh/node_modules/@deepseek-ai/dsh-app-boot/lib/index.js';
+const bootSourcePath = `${dshPrefix}node_modules/@deepseek-ai/dsh-app-boot/lib/index.js`;
 const bootBytes = read(bootSourcePath), bootCode = bootBytes.toString();
 const bootEvidencePath = path.join(sdkRoot, 'host-compatibility', 'app-boot-index.js');
 fs.mkdirSync(path.dirname(bootEvidencePath), { recursive: true }); fs.writeFileSync(bootEvidencePath, bootBytes);
@@ -60,11 +96,14 @@ const sdkVersions = {};
 function copyPackage(name) {
   if (copied.has(name) || native.has(name) || name.startsWith('node:')) return;
   copied.add(name);
-  const source = `dsh/node_modules/${name}`, root = entry(source);
+  const source = `${dshPrefix}node_modules/${name}`, root = entry(source);
   assert(root?.files, `Installed SDK dependency absent: ${name}`);
   const dependencies = new Set();
   function walk(node, relative = '') {
-    for (const [basename, info] of Object.entries(node.files || {})) {
+    const entries = isDirectorySource
+      ? fs.readdirSync(path.resolve(asar, `${source}/${relative}`), { withFileTypes: true }).map(d => [d.name, d.isDirectory() ? { files: true } : { size: 0 }])
+      : Object.entries(node.files || {});
+    for (const [basename, info] of entries) {
       const filename = relative + basename;
       if (info.files) walk(info, `${filename}/`);
       else if (/\.(?:js|mjs|cjs|json)$/.test(filename)) {
@@ -90,30 +129,30 @@ function copyPackage(name) {
   for (const dependency of dependencies) copyPackage(dependency);
 }
 const requiredPackages = ['@deepseek-ai/cordis', '@deepseek-ai/dsh-tools', '@deepseek-ai/dsh-system-prompt', '@deepseek-ai/dsh-scope', '@deepseek-ai/dsh-skill', '@deepseek-ai/dsh-commands', '@deepseek-ai/dsh-session-projection', 'semver'];
-const standaloneSlotsPkgPresent = Boolean(entry('dsh/node_modules/@deepseek-ai/dsh-client-ui-slots')?.files);
+const standaloneSlotsPkgPresent = Boolean(entry(`${dshPrefix}node_modules/@deepseek-ai/dsh-client-ui-slots`)?.files);
 if (standaloneSlotsPkgPresent) requiredPackages.push('@deepseek-ai/dsh-client-ui-slots');
-const sessionDataPkgPresent = Boolean(entry('dsh/node_modules/@deepseek-ai/dsh-session-data')?.files);
+const sessionDataPkgPresent = Boolean(entry(`${dshPrefix}node_modules/@deepseek-ai/dsh-session-data`)?.files);
 if (sessionDataPkgPresent) requiredPackages.push('@deepseek-ai/dsh-session-data');
-const nativeExecutorPkgPresent = Boolean(entry('dsh/node_modules/@deepseek-ai/dsh-tool-executor-native')?.files);
+const nativeExecutorPkgPresent = Boolean(entry(`${dshPrefix}node_modules/@deepseek-ai/dsh-tool-executor-native`)?.files);
 if (nativeExecutorPkgPresent) requiredPackages.push('@deepseek-ai/dsh-tool-executor-native');
-const nativeRegistryPkgPresent = Boolean(entry('dsh/node_modules/@deepseek-ai/dsh-tool-registry-native')?.files);
+const nativeRegistryPkgPresent = Boolean(entry(`${dshPrefix}node_modules/@deepseek-ai/dsh-tool-registry-native`)?.files);
 if (nativeRegistryPkgPresent) requiredPackages.push('@deepseek-ai/dsh-tool-registry-native');
 const frontendContracts = [];
 let bundledFrontendAsset = null;
 try {
   for (const name of requiredPackages) copyPackage(name);
   if (!standaloneSlotsPkgPresent) {
-    const webAssetsDir = entry('dsh/node_modules/@deepseek-ai/dsh-web-frontend/dist/assets');
-    assert(webAssetsDir?.files, 'Neither standalone @deepseek-ai/dsh-client-ui-slots nor @deepseek-ai/dsh-web-frontend/dist/assets is present in app.asar');
+    const webAssetsDir = entry(`${dshPrefix}node_modules/@deepseek-ai/dsh-web-frontend/dist/assets`);
+    assert(webAssetsDir?.files, 'Neither standalone @deepseek-ai/dsh-client-ui-slots nor @deepseek-ai/dsh-web-frontend/dist/assets is present in DSH SDK');
     const indexJsName = Object.keys(webAssetsDir.files).find(n => /^index-.*\.js$/.test(n));
     assert(indexJsName, 'Bundled host frontend index-*.js absent in @deepseek-ai/dsh-web-frontend/dist/assets');
-    const webSource = `dsh/node_modules/@deepseek-ai/dsh-web-frontend/dist/assets/${indexJsName}`;
+    const webSource = `${dshPrefix}node_modules/@deepseek-ai/dsh-web-frontend/dist/assets/${indexJsName}`;
     const webBytes = read(webSource);
     const webSymbols = ['@deepseek-ai/dsh-client-ui-slots', 'SlotCore', 'entriesOfSlot', 'registerFactory'];
     for (const symbol of webSymbols) assert(webBytes.includes(Buffer.from(symbol)), `Bundled frontend slot contract absent: ${webSource} ${symbol}`);
     const webDest = path.join(sdkRoot, 'frontend-contracts', `dsh-web-frontend-${indexJsName}`);
     fs.mkdirSync(path.dirname(webDest), { recursive: true }); fs.writeFileSync(webDest, webBytes);
-    const webFrontendPkg = JSON.parse(read('dsh/node_modules/@deepseek-ai/dsh-web-frontend/package.json'));
+    const webFrontendPkg = JSON.parse(read(`${dshPrefix}node_modules/@deepseek-ai/dsh-web-frontend/package.json`));
     sdkVersions['@deepseek-ai/dsh-web-frontend'] = webFrontendPkg.version;
     bundledFrontendAsset = { source: webSource, destination: webDest, bytes: webBytes };
     frontendContracts.push({ source: webSource, bytes: webBytes.length, sha256: createHash('sha256').update(webBytes).digest('hex'), symbols: webSymbols, destination: webDest, verification: 'Verbatim SlotCore extracted from @deepseek-ai/dsh-web-frontend host bundle exposing "@deepseek-ai/dsh-client-ui-slots" in window.__ModuleLoader__' });
@@ -124,13 +163,13 @@ try {
     ['dsh-client-ui-layout', 'client.js', ['main']],
     ['dsh-client-modules', 'index.js', ['__ModuleLoader__', 'factory']],
   ]) {
-    const source = `dsh/node_modules/@deepseek-ai/${name}/lib/${filename}`, bytes = read(source);
+    const source = `${dshPrefix}node_modules/@deepseek-ai/${name}/lib/${filename}`, bytes = read(source);
     for (const symbol of symbols) assert(bytes.includes(Buffer.from(symbol)), `Actual frontend SDK contract absent: ${name} ${symbol}`);
     const destination = path.join(sdkRoot, 'frontend-contracts', `${name}-${filename}`);
     fs.mkdirSync(path.dirname(destination), { recursive: true }); fs.writeFileSync(destination, bytes);
     frontendContracts.push({ source, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'), symbols, destination, verification: 'Static symbols in actual installed bundle; browser interactions are verified separately' });
   }
-} finally { fs.closeSync(fd); }
+} finally { if (fd !== null) fs.closeSync(fd); }
 const load = name => {
   const directory = path.join(sdkRoot, 'node_modules', name), metadata = JSON.parse(fs.readFileSync(path.join(directory, 'package.json'), 'utf8'));
   return import(pathToFileURL(path.join(directory, metadata.main || 'index.js')).href);
@@ -209,8 +248,9 @@ const compatibilityMatrix = [];
 if (declaredPeers.length) {
   assert.equal(metadata.peerDependenciesMeta?.['@deepseek-ai/dsh']?.optional, true, 'Host peer must be optional to avoid implicit host installation');
   for (const [version, expected] of [
-    [runtimeVersion, true], ['0.3.0-rc.2', true], ['0.3.0-rc.3', true], ['0.3.0', true], ['0.3.1', true],
-    ['0.2.2-rc.5', false], ['0.3.0-rc.1', false], ['0.4.0-alpha.1', false], ['0.4.0', false],
+    [runtimeVersion, true], ['0.3.0-rc.2', true], ['0.3.0-rc.5', true], ['0.3.0', true],
+    ['0.4.0-alpha.1', true], ['0.4.0-rc.1', true], ['0.4.0', true], ['0.4.1', true],
+    ['0.2.2-rc.5', false], ['0.3.0-rc.1', false], ['0.5.0-alpha.1', false], ['0.5.0', false],
   ]) {
     const accepted = evaluateCompatibility(metadata, {}, version) === undefined;
     compatibilityMatrix.push({ version, expected, accepted });
@@ -285,7 +325,7 @@ try {
   for (const name of ['conversation.input.dock', 'conversation.view', 'sidebar.panellist', 'main']) assert.equal(slots.entriesOfSlot(name).length, 0);
   declare();
   pass('Actual installed SlotCore accepts all four IG5 client registrations and clean disposal; native frontend symbols verified separately');
-  if (declaredPeers.length) pass('Actual installed app-boot evaluator accepts the declared ^0.3.0-rc.2 host range and excludes 0.2.x, 0.3.0-rc.1, and 0.4 prereleases/releases');
+  if (declaredPeers.length) pass('Actual installed app-boot evaluator accepts the declared >=0.3.0-rc.2 <0.5.0-0 host range and excludes 0.2.x, 0.3.0-rc.1, and 0.5+');
   const plugin = await import(pathToFileURL(path.join(pluginRoot, 'index.js')).href);
   context = new Context();
   context.on('tools/pre-execute', (execution, next) => { preCalls.push(execution.name); return next(); }, { global: true });

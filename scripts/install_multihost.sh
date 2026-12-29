@@ -42,7 +42,7 @@ copy_skills() {
     return
   fi
   mkdir -p "$dest"
-  for skill_dir in "$REPO_ROOT"/skills/ig5*; do
+  for skill_dir in "$REPO_ROOT"/skills/ig5* "$REPO_ROOT"/hosts/antigravity/skills/ig5*; do
     [[ -d "$skill_dir" ]] || continue
     local bname
     bname="$(basename "$skill_dir")"
@@ -54,20 +54,24 @@ copy_skills() {
 merge_json_host() {
   local host="$1"
   local cfg_path="$2"
+  local binding_path="${3:-}"
   if [[ "$DRY_RUN" -eq 1 ]]; then
     echo "[DRY-RUN] Merge $host MCP config -> $cfg_path"
     return
   fi
   mkdir -p "$(dirname "$cfg_path")"
-  node --input-type=module - "$HELPER" "$host" "$cfg_path" "$MCP_SERVER" "$REPO_ROOT" "$TOOLSET" "$APPROVAL_POLICY" "$GHIDRA_HOME" "$JAVA_HOME_OPT" "$PYTHON_OPT" <<'NODE'
+  if [[ -n "$binding_path" ]]; then mkdir -p "$(dirname "$binding_path")"; fi
+  node --input-type=module - "$HELPER" "$host" "$cfg_path" "$binding_path" "$MCP_SERVER" "$REPO_ROOT" "$TOOLSET" "$APPROVAL_POLICY" "$GHIDRA_HOME" "$JAVA_HOME_OPT" "$PYTHON_OPT" <<'NODE'
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 
-const [helper, host, cfgPath, server, root, toolset, approvalPolicy, ghidraHome, javaHome, pythonExe] = process.argv.slice(2);
+const [helper, host, cfgPath, bindingPath, server, root, toolset, approvalPolicy, ghidraHome, javaHome, pythonExe] = process.argv.slice(2);
 const original = fs.existsSync(cfgPath) ? fs.readFileSync(cfgPath, 'utf8') : '';
+const oldBinding = bindingPath && fs.existsSync(bindingPath) ? fs.readFileSync(bindingPath, 'utf8') : '';
 const req = {
   host,
-  text: original,
+  config: original,
+  ...(bindingPath ? { binding: oldBinding } : {}),
   server,
   root,
   runtime: '',
@@ -82,8 +86,8 @@ if (run.status !== 0 || !run.stdout.trim()) {
   process.exit(1);
 }
 const resp = JSON.parse(Buffer.from(run.stdout.trim(), 'base64').toString('utf8'));
-let parsed = JSON.parse(resp.text);
-const serverObj = host === 'claude' ? parsed.mcpServers?.['ig5-workbench'] : parsed.mcpServers?.['ig5-workbench'];
+let parsed = JSON.parse(resp.config);
+const serverObj = parsed.mcpServers?.['ig5-workbench'];
 if (serverObj && serverObj.env) {
   if (ghidraHome) serverObj.env.IG5_GHIDRA_HOME = ghidraHome;
   if (javaHome) serverObj.env.IG5_JAVA_HOME = javaHome;
@@ -92,6 +96,10 @@ if (serverObj && serverObj.env) {
 const updated = JSON.stringify(parsed, null, 2) + '\n';
 if (fs.existsSync(cfgPath)) fs.copyFileSync(cfgPath, `${cfgPath}.bak-ig5`);
 fs.writeFileSync(cfgPath, updated, 'utf8');
+if (bindingPath && resp.binding) {
+  if (fs.existsSync(bindingPath)) fs.copyFileSync(bindingPath, `${bindingPath}.bak-ig5`);
+  fs.writeFileSync(bindingPath, resp.binding, 'utf8');
+}
 console.log(`[OK] ${host} MCP config updated -> ${cfgPath}`);
 NODE
 }
@@ -140,7 +148,7 @@ if want_target antigravity; then
     mkdir -p "$AGY_DEST"
     cp -R "$REPO_ROOT/hosts/antigravity/." "$AGY_DEST/"
     copy_skills "$AGY_DEST/skills"
-    merge_json_host "antigravity" "$AGY_DEST/.mcp.json"
+    merge_json_host "antigravity" "$AGY_DEST/mcp_config.json" "$AGY_DEST/sidecars/ig5_panel/ig5_source.json"
     echo "[OK] Antigravity plugin installed -> $AGY_DEST"
   fi
 fi

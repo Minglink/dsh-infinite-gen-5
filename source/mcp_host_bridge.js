@@ -512,7 +512,7 @@ export async function createIg5McpHost({
 
     return {
       plugin: 'dsh-infinite-gen-5',
-      version: profile?.version || '1.7.0',
+      version: profile?.version || '1.7.1',
       toolset: profile?.toolset || 'core',
       activeToolCount: tools.size,
       approvalPolicy,
@@ -570,7 +570,7 @@ export async function createIg5McpHost({
         ui: { resourceUri: MCP_WORKBENCH_URI, visibility: ['model', 'app'] },
         'com.google.antigravity/ui': {
           entrypoints: [
-            { type: 'aux_pane', title: 'IG5 逆向工作台' },
+            { type: 'aux_pane', title: 'IG5 逆向工作台', hideFloatingComposer: true },
             { type: 'global', title: 'IG5 逆向工作台' },
           ],
         },

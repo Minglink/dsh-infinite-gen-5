@@ -255,7 +255,7 @@ try {
     foreach ($name in @('projects','sessions','downloads','toolchain','__pycache__','node_modules')) { Check (Test-Path -LiteralPath (Join-Path $portable "plugin\third_party\sources\upstream\$name\source.txt")) "upstream same-name source directory dropped: $name" }
     $instructions = Get-Content -LiteralPath (Join-Path $portable 'INSTALL.txt') -Raw
     Check ($instructions.Contains('& .\plugin\install.ps1') -and -not $instructions.Contains('-RuntimeSource')) 'portable installation requires extra parameters'
-    Check ($instructions.Contains('0.3.0-rc.2') -and $instructions.Contains('44 public tools include')) 'INSTALL.txt missing DSH 0.3.0-rc.2 or tool count'
+    Check ($instructions.Contains('0.4.0-rc.1') -and $instructions.Contains('0.3.0-rc.2') -and $instructions.Contains('44 public tools include')) 'INSTALL.txt missing DSH 0.4.0-rc.1/0.3.0-rc.2 or tool count'
     foreach ($batName in @('install.bat', 'uninstall.bat')) {
         $batBytes = [IO.File]::ReadAllBytes((Join-Path $portable $batName))
         Check (-not ($batBytes | Where-Object { $_ -gt 127 })) "$batName must be pure ASCII"
@@ -265,7 +265,7 @@ try {
         Check ($batText.Contains('DeepSeek Harness is still running')) "$batName missing post-taskkill stop verification"
     }
     $installBatText = [IO.File]::ReadAllText((Join-Path $portable 'install.bat'), [Text.Encoding]::ASCII)
-    Check ($installBatText.Contains('^>=0.3.0-rc.2 ^<0.4.0-0')) 'install.bat missing DSH 0.3.0-rc.2 banner'
+    Check ($installBatText.Contains('^>=0.3.0-rc.2 ^<0.5.0-0')) 'install.bat missing DSH >=0.3.0-rc.2 <0.5.0-0 banner'
     $null = Assert-IG5RuntimePack (Join-Path $portable 'plugin\runtimes')
     $release = Get-Content -LiteralPath (Join-Path $portable 'manifest.json') -Raw | ConvertFrom-Json
     foreach ($file in $release.files) {

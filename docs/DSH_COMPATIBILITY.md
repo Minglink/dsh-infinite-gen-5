@@ -1,5 +1,7 @@
 # DSH 宿主兼容与验收范围
 
+> **1.7.1（2026-12-29）** 全面适配四大宿主最新版本：**DeepSeek Harness `>=0.3.0-rc.2 <0.5.0-0`**（在真实 `@deepseek-ai/dsh@0.4.0-rc.1` npm SDK 与本机 `0.3.0-rc.5` 归档双版本上 `test_host_sdk.mjs` 43/43 全部通过）、**Google Antigravity `2.43.1`**（MCP App `aux_pane` 新增 `hideFloatingComposer: true`，MCP 协议升级支持 `2025-11-25`）、**Claude Code `2.1.35x`**（`.claude-plugin/plugin.json` 补齐 `icon` 图标，通过 `claude plugin validate .` 零警告）、**OpenAI Codex CLI `0.180.0`**（TOML/Skills 合并与严格 Schema 校验）；同时升级 `test_host_sdk.mjs` 支持解包目录 `resources/app` 与 npm SDK 目录，并修复 POSIX `scripts/install_multihost.sh` 的配置合并与 Antigravity 路径问题。
+
 > **1.7.0（2026-12-22）** 延续 `^0.3.0-rc.2` 宿主兼容范围与 Full 44 工具面（18,527 / 19,000 tokens），新增六大逆向能力支柱与 POSIX `install.sh` 多宿主安装脚本；Windows x64 门禁测试 139/139、真机引擎验收 8/8、打包安装回归 40/40 全部通过。详见 [RELEASE_1.7.0](RELEASE_1.7.0.md) 与 [V2_UPGRADE_ACCEPTANCE](V2_UPGRADE_ACCEPTANCE.md)。
 
 > **1.6.3（2026-12-17）** 完整重装保留插件目录内已有的 cordis.patch.yml。DSH 0.3.0-rc.3 的工作目录命令包未随当前安装分发。运行隔离检查时，--real-host 仍要求完整工具包。--service-host 另行验证实际文件系统、会话和工作目录服务，经测试适配器调用工作目录服务，报告独立标注。两种检查都不代表桌面 GUI 验收。
