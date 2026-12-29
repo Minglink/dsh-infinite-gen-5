@@ -26,7 +26,7 @@
 
 <a href="#local-install">🚀 快速安装</a> · <a href="#-30-秒看懂-ig5">⚡ 30 秒看懂</a> · <a href="#-实机界面与全自动逆向演示live-showcase">📸 实机截图</a> · <a href="#-多-agent-宿主支持与专属优化一核四端">🤖 多 Agent 支持</a> · <a href="#-为什么选-ig5与其他方案对比">🏆 方案对比</a> · <a href="#-faq高频问题直答">❓ FAQ</a> · <a href="#documentation">📚 文档</a> · <a href="#community">💬 社区</a> · <a href="llms.txt">🤖 llms.txt</a>
 
-<img src="assets/banner.png" alt="无限五代 IG5 v1.7.1 · 一核四端全自动 AI 逆向工程工作台" width="100%" />
+<img src="assets/banner.png" alt="无限五代 IG5 v1.7.2 · 一核五端全自动 AI 逆向工程工作台" width="100%" />
 
 </div>
 
@@ -34,7 +34,7 @@
 
 **无限五代（Infinite Gen 5 / IG5，仓库 `dsh-infinite-gen-5`）** 是一套面向 **DeepSeek Harness（DSH）、Claude Code、Google Antigravity（反重力）、OpenAI Codex CLI 及任意标准 MCP 客户端**的全栈开源逆向工程插件与专业可视化工作台：**44 个分析工具、8+1 个工作流技能、10 标签 Pro RE IDE 工作台**，把 **Ghidra**（静态）+ **内置 `xdec`**（ARM64/Mach-O）+ **x64dbg**（无头全自动调试）+ **Unicorn**（仿真与 W→X 自动脱壳）与 **PyInstaller/ASAR 容器解包**、**.NET BSJB 元数据反汇编**、HTTP/HTTPS 流量采集、解密恢复、协议还原与多智能体协作全部整合进同一套全自动工作流。Windows x64 **自包含安装包解压即用，多宿主共享同一套 ~413 MB 运行时，不需要商业 IDA**。项目 2026-08-15 创建，已收获 **4,800+ Stars、690+ Forks**，配套 85+ 篇技术文档。
 
-> **English TL;DR** — Infinite Gen 5 (IG5, v1.7.1) is a full-auto, multi-host open-source reverse-engineering workbench & MCP platform supporting **DeepSeek Harness (`0.4.0-rc.1` / `>=0.3.0-rc.2 <0.5.0-0`), Google Antigravity (`2.43.1`), Claude Code (`2.1.35x`), OpenAI Codex CLI (`0.180.0`), and any Stdio MCP client**: **44 tools, 9 workflow skills, 10-tab Pro RE IDE workbench (Sidecar + SEP-1865 MCP App)**, four engines — **Ghidra** (static + SQLite FTS5 + 4-layer IR sync), **built-in `xdec`** (AArch64/Mach-O), **x64dbg / Frida / POSIX GDB-LLDB** (headless dynamic debugging & live instrumentation), **Unicorn** (OS-level PEB/Win32/ELF64 sandbox, equivalence verification & W→X auto-unpacking) — plus 4-in-1 capa/FLOSS/YARA/DIE triage, Go `.gopclntab`/.NET CIL/Python `.pyc`/APK ARSC/ROMFS+CramFS extraction, SiMBA+Triton MBA deobfuscation, HTTP/HTTPS capture, and multi-agent investigation. Ships with a shared ~415 MB Windows x64 runtime (`install.bat` / `install_multihost.ps1`, plus `install.sh` for Linux/macOS Lite Core); **no commercial IDA required**. 4,800+ stars, 690+ forks. License: CC BY-NC-SA 4.0 (non-commercial).
+> **English TL;DR** — Infinite Gen 5 (IG5, v1.7.2) is a full-auto, multi-host open-source reverse-engineering workbench & MCP platform supporting **DeepSeek Harness (`0.4.0-rc.2` / `0.4.1-alpha.1` / `>=0.3.0-rc.2 <0.5.0-0`), Google Antigravity (`2.43.1`), Claude Code (`2.1.35x`), OpenAI Codex CLI (`0.180.0`), Pi Coding Agent (`@mariozechner/pi-coding-agent`), and any Stdio MCP client**: **44 tools, 9 workflow skills, 10-tab Pro RE IDE workbench (Sidecar + SEP-1865 MCP App)**, four engines — **Ghidra** (static + SQLite FTS5 + 4-layer IR sync), **built-in `xdec`** (AArch64/Mach-O), **x64dbg / Frida / POSIX GDB-LLDB** (headless dynamic debugging & live instrumentation), **Unicorn** (OS-level PEB/Win32/ELF64 sandbox, equivalence verification & W→X auto-unpacking) — plus 4-in-1 capa/FLOSS/YARA/DIE triage, Go `.gopclntab`/.NET CIL/Python `.pyc`/APK ARSC/ROMFS+CramFS extraction, SiMBA+Triton MBA deobfuscation, HTTP/HTTPS capture, and multi-agent investigation. Ships with a shared ~415 MB Windows x64 runtime (`install.bat` / `install_multihost.ps1`, plus `install.sh` for Linux/macOS Lite Core); **no commercial IDA required**. 4,800+ stars, 690+ forks. License: CC BY-NC-SA 4.0 (non-commercial).
 
 > 仅限自有或合法授权目标的逆向工程、安全审计与教学研究。项目独立维护，与 DeepSeek 官方无隶属或官方背书关系。技术社区论坛：[OpenOrigin](https://openorigin.link/)
 
@@ -45,7 +45,7 @@
 | | | | |
 |:---:|:---:|:---:|:---:|
 | **⭐ 4,800+**<br />Stars | **🍴 690+**<br />Forks | **📦 44**<br />分析工具 | **🛠 8**<br />工作流技能 |
-| **🚀 1.7 系列**<br />六大支柱+全宿主对齐 | **📚 85+**<br />技术文档 | **⚡ 全自动**<br />免审批静态+动调 | **🆕 v1.7.1**<br />2026-12-29 |
+| **🚀 1.7 系列**<br />六大支柱+五宿主全适配 | **📚 85+**<br />技术文档 | **⚡ 全自动**<br />免审批静态+动调 | **🆕 v1.7.2**<br />2026-12-30 |
 
 <details open>
 <summary><b>核心速览</b></summary>
@@ -60,7 +60,7 @@
 | 跨层与托管分析 | 内置零依赖 **Electron/ASAR**、**PyInstaller (PEP-552 `.pyc`)** 容器解包、**.NET BSJB/CIL** 自动解码、多进程血缘追踪、Android Unidbg/AVD 双层虚拟机 |
 | 网络能力 | 内置 HTTP/HTTPS 采集、显式 TLS 解密、PCAP/PCAPNG 解析、请求重放 |
 | 安装方式 | Windows x64 **自包含安装包（~413 MB）**，内置双引擎与完整运行时，**C# 多核并行 SHA-256 极速校验** |
-| 宿主兼容 | **DeepSeek Harness `>=0.3.0-rc.2 <0.5.0-0`**（已验证 `0.4.0-rc.1` & `0.3.0-rc.5`） · **Antigravity `2.43.1`** · **Claude Code `2.1.35x`** · **OpenAI Codex `0.180.0`** |
+| 宿主兼容 | **DeepSeek Harness `>=0.3.0-rc.2 <0.5.0-0`**（已适配 `0.4.0-rc.2` / `0.4.0-rc.1` / `0.3.0-rc.5`，前瞻 `0.4.1-alpha.1`） · **Antigravity `2.43.1`** · **Claude Code `2.1.35x`** · **OpenAI Codex `0.180.0`** · **Pi Coding Agent** |
 | 许可 | CC BY-NC-SA 4.0（免费开源，非商业使用） |
 
 </details>
@@ -79,6 +79,7 @@ IG5 采用 **「单一核心引擎 + 多宿主原生适配」** 架构，通过�
 | **Google Antigravity（反重力）** | 完整原生插件包（`hosts/antigravity/` → `~/.gemini/config/plugins/ig5-workbench`） | **双通道可视化工作台**：Sidecar 右侧分屏面板（`SIDECAR_UI_ENTRYPOINT_AUX_PANE` 1:1 复刻 10 标签 `client.js`）+ **MCP App**（SEP-1865 `ui://ig5/workbench.html` 支持侧栏与全屏双入口，`ig5_workbench_data` 仅对 App 可见、零模型 Token 占用）；44 工具按需懒加载 + Gemini 严格 JSON Schema 交集清洗（自动消除 `oneOf`/`const`/空 `enum`）；内置 9 技能 + `ig5-reverser` 子代理 + 全自动规则集 `AGENTS.md` | `& .\scripts\install_multihost.ps1 -Targets antigravity` |
 | **Claude Code** | 原生插件目录（`.claude-plugin/plugin.json` + `.mcp.json`）或全局 `~/.claude.json` | 仓库根目录开箱直载；完整支持 MCP `2025-06-18` / `2025-03-26` / `2024-11-05` 协议与 NDJSON / Content-Length 双帧格式；Core 8 ↔ Full 44 切换自动触发 `notifications/tools/list_changed`；配套 `ig5-reverser` 专用逆向子代理隔离冗长反编译与轨迹噪声，主会话仅接收带 `dbRevision`/`artifactId` 的结构化证据 | `& .\scripts\install_multihost.ps1 -Targets claude` |
 | **OpenAI Codex CLI** | `~/.codex/config.toml`（`[mcp_servers.ig5_workbench]`）+ `~/.codex/skills/` | 全部 46 个 MCP 工具通过 OpenAI Function Calling 严格 Schema 交集校验；自动同步全部 9 个逆向技能与 `/ig5` 快捷路由；默认 `IG5_TOOLSET=full` + `IG5_APPROVAL_POLICY=auto`，单轮指令即可端到端驱动 Ghidra、无头 x64dbg 与 Unicorn | `& .\scripts\install_multihost.ps1 -Targets codex` |
+| **Pi Coding Agent**（`@mariozechner/pi-coding-agent`） | 原生零依赖扩展（`~/.pi/agent/extensions/ig5.mjs`）+ `~/.pi/agent/mcp.json` + `~/.pi/agent/skills/` | 无需额外 MCP 适配器，直接通过 `pi.registerTool()` 原地注册全部 44 工具 + `ig5_workbench`，零 IPC 开销；同时无损合并 `mcp.json` 兼容 `pi-mcp-adapter`，共享同一份 `runtimes/` 引擎目录 | `& .\scripts\install_multihost.ps1 -Targets pi` |
 | **通用 MCP 客户端**（Cursor / Windsurf / Cline 等） | 标准 Stdio MCP Server（`node mcp_server.js`） | 纯 stderr 日志重定向保护 JSON-RPC stdout 管道零污染；支持 `--toolset full\|core`、`--approval-policy auto\|two-step\|tiered`、`--runtime-root` 启动参数；自动探测 `runtimes/`、`~/.ig5/runtimes` 与 `~/.dsh/plugins/dsh-infinite-gen-5/runtimes` | `node mcp_server.js --toolset full` |
 
 ```powershell
@@ -167,9 +168,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install_multihost.
 
 ---
 
-## 🚀 快速安装（Windows x64 & POSIX · v1.7.1 全宿主通用教程）
+## 🚀 快速安装（Windows x64 & POSIX · v1.7.2 全宿主通用教程）
 
-**无限五代 IG5 v1.7.1** 提供 Windows x64 **自包含完整安装包（约 415 MB）**，内置完整 Ghidra 12.1.4 / JDK / Python / x64dbg / Unicorn / Triton / Mergen / 内置 `xdec` 运行时，**不需要商业 IDA 授权**（Linux / macOS 用户亦可通过仓库根目录 `bash ./install.sh --targets all` 一键配置 Lite Core 多宿主）。无论你使用 **DeepSeek Harness（`0.4.0-rc.1` / `0.3.x`）、Google Antigravity（`2.43.1`）、Claude Code（`2.1.35x`）、OpenAI Codex CLI（`0.180.0`）还是 Cursor 等任意 MCP 客户端**，都只需下载这同一个安装包，多宿主自动共享同一份内置引擎（零重复占用磁盘）。
+**无限五代 IG5 v1.7.2** 提供 Windows x64 **自包含完整安装包（约 415 MB）**，内置完整 Ghidra 12.1.4 / JDK / Python / x64dbg / Unicorn / Triton / Mergen / 内置 `xdec` 运行时，**不需要商业 IDA 授权**（Linux / macOS 用户亦可通过仓库根目录 `bash ./install.sh --targets all` 一键配置 Lite Core 五宿主）。无论你使用 **DeepSeek Harness（`0.4.0-rc.2` / `0.4.1` / `0.3.x`）、Google Antigravity（`2.43.1`）、Claude Code（`2.1.35x`）、OpenAI Codex CLI（`0.180.0`）、Pi Coding Agent 还是 Cursor 等任意 MCP 客户端**，都只需下载这同一个安装包，多宿主自动共享同一份内置引擎（零重复占用磁盘）。
 
 ### 第一步：下载并解压自包含安装包
 
@@ -207,7 +208,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\plugin\scripts\install_mul
 
 重启对应宿主后，在对话中直接输入：
 - `运行 ig5_doctor 检查引擎状态，并查看 ig5_profile 版本`
-- 核对返回 `version = 1.7.1`、`implementationRevision = 20261229-release-1.7.1`，且 `Ghidra` / `x64dbg` / 内置 `xdec` 均显示可用；之后直接丢给 AI 一个二进制样本路径，**AI 将全自动分析并自动弹出 10 标签冰晶毛玻璃可视化工作台**。
+- 核对返回 `version = 1.7.2`、`implementationRevision = 20261230-release-1.7.2`，且 `Ghidra` / `x64dbg` / 内置 `xdec` 均显示可用；之后直接丢给 AI 一个二进制样本路径，**AI 将全自动分析并自动弹出 10 标签冰晶毛玻璃可视化工作台**。
 
 <details>
 <summary>📦 进阶：源码仓安装、离线供体复用与资产修复</summary>
@@ -360,7 +361,7 @@ Windows x64 完整支持（安装包内置全部运行时）；macOS Apple Silic
 | 调试与隔离环境 | [原生轨迹与离线恢复](docs/TRACE_RECOVERY.md) · [VMCI 客体调试](docs/GUEST_DEBUG.md) · [可选 ScyllaHide](docs/SCYLLAHIDE.md) |
 | IR 与状态分析 | [路径发现](docs/PATH_DISCOVERY.md) · [状态投影](docs/STATE_PROJECTION.md) · [Java 解码](docs/JAVA_PROJECTION.md) · [状态组合](docs/STATE_COMPOSITION.md) · [Mergen 提升（实验性）](docs/LIFTER.md) |
 | 样本与验证范围 | [复杂保护样本库](docs/PROTECTION_CORPUS.md) · [现代保护自产样本](docs/MODERN_PROTECTION_CORPUS.md) · [实验规划](docs/EXPERIMENT_PLANNER.md) · [研究性质](docs/RESEARCH_PROPERTIES.md) |
-| 发布记录 | [v1.7.1](docs/RELEASE_1.7.1.md) · [v1.7.0](docs/RELEASE_1.7.0.md) · [v1.6.3](docs/RELEASE_1.6.3.md) · [v1.6.0](docs/RELEASE_1.6.0.md) · [v1.4.0](docs/RELEASE_1.4.0.md) · [v1.3.0](docs/RELEASE_1.3.0.md) · [v1.1.0](docs/RELEASE_1.1.0.md) · [实机验收](docs/V2_UPGRADE_ACCEPTANCE.md) |
+| 发布记录 | [v1.7.2](docs/RELEASE_1.7.2.md) · [v1.7.1](docs/RELEASE_1.7.1.md) · [v1.7.0](docs/RELEASE_1.7.0.md) · [v1.6.3](docs/RELEASE_1.6.3.md) · [v1.6.0](docs/RELEASE_1.6.0.md) · [v1.4.0](docs/RELEASE_1.4.0.md) · [v1.3.0](docs/RELEASE_1.3.0.md) · [v1.1.0](docs/RELEASE_1.1.0.md) · [实机验收](docs/V2_UPGRADE_ACCEPTANCE.md) |
 
 <details>
 <summary><b>🔬 进阶研究索引：录制、VM 假设与局部证明</b></summary>
@@ -405,7 +406,16 @@ dsh-infinite-gen-5/
 
 ## 🔄 版本更新
 
-> 🆕 最新正式版 **v1.7.1（2026-12-29）** · 全部版本见 [Releases](https://github.com/Minglink/dsh-infinite-gen-5/releases)
+> 🆕 最新正式版 **v1.7.2（2026-12-30）** · 全部版本见 [Releases](https://github.com/Minglink/dsh-infinite-gen-5/releases)
+
+### v1.7.2 · 2026-12-30
+
+升级为 **「一核五端」** 全宿主逆向工作台（新增 **Pi Coding Agent** 原生扩展，合入社区 DSH `0.4.0-rc.2` 谱系适配并前瞻兼容 `0.4.1-alpha.1`），并落地 5 项逆向研究功能与性能深度优化，解决 Issue `#44`：
+
+- **DSH `0.4.0-rc.2` 谱系修复 & `0.4.1` 前瞻兼容** — 合入 `isSubagentAgent()`（按 `header.origin` / `delegationDepth` 区分真正委派子代理与 rewind/fork 根会话，保留 `0.3.x` 回退）；`test_host_sdk.mjs` 支持 `ctx.use ?? ctx.plugin`
+- **新增 Pi Coding Agent 原生一等支持** — 新增零外部依赖原生扩展 `hosts/pi/extensions/ig5.mjs`、`hosts/pi/mcp.json` 与 `install_multihost.ps1 -Targets pi` / `install_multihost.sh --targets pi`
+- **解决 Issue `#44`（非算法类逆向交付契约）** — `investigation_verifier.js` / `investigation_assessment.js` 新增 `patch-artifact` 与 `structural-report` 交付类型，APK 去广告与补丁/报告任务不再误卡 `io-transform` 留出集
+- **逆向性能与工作流深度优化** — 新增 `<10ms` 零依赖文件头预分诊 `fastHeaderTriage`、`ig5_profile` 领域按需工具面（`static`/`dynamic`/`crypto`/`unpack`，省 45%–60% Token）、`ig5_decompile` `max_lines`/`focus_line` 大函数窗口反编译、`ig5_sync(action="apply_runtime_observations")` 动静自动回灌，以及 `/ig5-data` 并发 `inFlight` 合并（缓存扩容至 384）与工作台快照 `Promise.all` 并行加速。详见 [1.7.2 版本说明](docs/RELEASE_1.7.2.md)。
 
 ### v1.7.1 · 2026-12-29
 
@@ -547,6 +557,6 @@ dsh-infinite-gen-5/
   <b>如果 IG5 对你的有帮助，点一个 Star ⭐ 就是最大的支持</b><br/><br/>
   <img src="https://img.shields.io/github/stars/Minglink/dsh-infinite-gen-5?style=flat-square&color=yellow&label=%E5%BD%93%E5%89%8D%20Stars" alt="当前 Stars" />
   <img src="https://img.shields.io/github/commit-activity/m/Minglink/dsh-infinite-gen-5?style=flat-square&color=orange&label=%E6%9C%88%E6%8F%90%E4%BA%A4%E6%B4%BB%E8%B7%83%E5%BA%A6" alt="提交活跃度" />
-  <img src="https://img.shields.io/badge/%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC-v1.7.1-blue?style=flat-square" alt="最新版本" />
-  <img src="https://img.shields.io/badge/%E6%95%B0%E6%8D%AE%E6%88%AA%E8%87%B3-2026--12--29-blue?style=flat-square" alt="数据截至" />
+  <img src="https://img.shields.io/badge/%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC-v1.7.2-blue?style=flat-square" alt="最新版本" />
+  <img src="https://img.shields.io/badge/%E6%95%B0%E6%8D%AE%E6%88%AA%E8%87%B3-2026--12--30-blue?style=flat-square" alt="数据截至" />
 </p>

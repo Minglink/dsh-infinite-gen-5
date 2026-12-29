@@ -153,6 +153,28 @@ if want_target antigravity; then
   fi
 fi
 
+if want_target pi; then
+  PI_AGENT_DIR="${PI_HOME:-$HOME/.pi/agent}"
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    echo "[DRY-RUN] Configure Pi Coding Agent -> $PI_AGENT_DIR"
+  else
+    mkdir -p "$PI_AGENT_DIR/extensions"
+    cp "$REPO_ROOT/hosts/pi/extensions/ig5.mjs" "$PI_AGENT_DIR/extensions/ig5.mjs"
+    cat > "$PI_AGENT_DIR/extensions/ig5_source.json" <<EOF
+{
+  "bridgeClient": "pi",
+  "toolset": "$TOOLSET",
+  "approvalPolicy": "$APPROVAL_POLICY",
+  "repoRoot": "$REPO_ROOT",
+  "runtimeRoot": ""
+}
+EOF
+    copy_skills "$PI_AGENT_DIR/skills"
+    merge_json_host "pi" "$PI_AGENT_DIR/mcp.json"
+    echo "[OK] Pi Coding Agent configured (native extension + MCP + 9 skills) -> $PI_AGENT_DIR"
+  fi
+fi
+
 if want_target dsh; then
   DSH_HOME="${DSH_HOME:-$HOME/.dsh}"
   if [[ -d "$DSH_HOME/profiles" ]]; then

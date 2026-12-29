@@ -473,8 +473,10 @@ export async function createIg5McpHost({
   async function buildWorkbenchSnapshot(args = {}) {
     const statusDef = tools.get('ig5_status');
     const profileDef = tools.get('ig5_profile');
-    const status = statusDef ? await statusDef.execute({}, { agent: mcpAgent }) : { sessions: [] };
-    const profile = profileDef ? await profileDef.execute({}, { agent: mcpAgent }) : {};
+    const [status, profile] = await Promise.all([
+      statusDef ? statusDef.execute({}, { agent: mcpAgent }) : { sessions: [] },
+      profileDef ? profileDef.execute({}, { agent: mcpAgent }) : {},
+    ]);
     const sessions = status?.sessions || [];
     const target = args.target || sessions[0]?.target || null;
     const engine = args.engine || sessions.find(s => s.target === target)?.engine || profile?.engine || 'reverse';
@@ -484,35 +486,31 @@ export async function createIg5McpHost({
     let auditData = null;
 
     if (target) {
-      try {
-        const fnRes = await queryInternalRoute('/ig5-data', { type: 'funcs', target, engine, limit: 80 });
-        functions = fnRes.body?.data || null;
-      } catch { /* optional */ }
-      if (args.ea || args.name) {
-        try {
-          const cfgRes = await queryInternalRoute('/ig5-data', {
+      const wantFunc = Boolean(args.ea || args.name);
+      const decDef = wantFunc ? tools.get('ig5_decompile') : null;
+      const [fnRes, cfgRes, decRes, audRes] = await Promise.all([
+        queryInternalRoute('/ig5-data', { type: 'funcs', target, engine, limit: 80 }).catch(() => null),
+        wantFunc
+          ? queryInternalRoute('/ig5-data', {
             type: 'cfg', target, engine, ...(args.ea ? { ea: args.ea } : {}), ...(args.name ? { name: args.name } : {}),
-          });
-          cfgData = cfgRes.body?.data || null;
-        } catch { /* optional */ }
-        try {
-          const decDef = tools.get('ig5_decompile');
-          if (decDef) {
-            decompileData = await decDef.execute({
-              target, engine, ...(args.ea ? { ea: args.ea } : {}), ...(args.name ? { name: args.name } : {}),
-            }, { agent: mcpAgent });
-          }
-        } catch { /* optional */ }
-      }
-      try {
-        const audRes = await queryInternalRoute('/ig5-data', { type: 'approvals', target, engine, limit: 30 });
-        auditData = audRes.body?.data || null;
-      } catch { /* optional */ }
+          }).catch(() => null)
+          : null,
+        decDef
+          ? decDef.execute({
+            target, engine, ...(args.ea ? { ea: args.ea } : {}), ...(args.name ? { name: args.name } : {}),
+          }, { agent: mcpAgent }).catch(() => null)
+          : null,
+        queryInternalRoute('/ig5-data', { type: 'approvals', target, engine, limit: 30 }).catch(() => null),
+      ]);
+      functions = fnRes?.body?.data || null;
+      cfgData = cfgRes?.body?.data || null;
+      decompileData = decRes || null;
+      auditData = audRes?.body?.data || null;
     }
 
     return {
       plugin: 'dsh-infinite-gen-5',
-      version: profile?.version || '1.7.1',
+      version: profile?.version || '1.7.2',
       toolset: profile?.toolset || 'core',
       activeToolCount: tools.size,
       approvalPolicy,

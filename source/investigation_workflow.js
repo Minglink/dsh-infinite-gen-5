@@ -20,6 +20,7 @@ import { verifyResearch, verificationOverlay, loadVerification, readVerification
 import { RootInvestigationStore, renderDeterministicRootBrief } from './investigation_root.js';
 import { assessRootInvestigation } from './investigation_assessment.js';
 import { planRootInvestigation } from './experiment_planner.js';
+import { isSubagentAgent } from './delegation_control.js';
 
 export const rootWorkspaceActions = [
   'root-create', 'root-get', 'root-list', 'root-update', 'root-control',
@@ -273,7 +274,7 @@ function runRootWorkspaceAction(mgr, cfg, input, execution) {
   if (action === 'delegate-brief') {
     fields(input, ['action', 'id', 'root']);
     const parentAgentId = execution?.agent?.id || execution?.agent?.sessionId || 'local-parent';
-    if (execution?.agent?.session?.header?.parentSession) {
+    if (isSubagentAgent(execution?.agent)) {
       fail('DELEGATION_PARENT_REQUIRED', 'Only a root parent session can issue root delegation briefs');
     }
     return {
@@ -288,7 +289,7 @@ function runRootWorkspaceAction(mgr, cfg, input, execution) {
   }
   if (action === 'accept-child-finding') {
     fields(input, ['action', 'id', 'root']);
-    if (execution?.agent?.session?.header?.parentSession) {
+    if (isSubagentAgent(execution?.agent)) {
       fail('DELEGATION_PARENT_REQUIRED', 'Only the root parent session can accept child findings into the root investigation');
     }
     return {
@@ -312,7 +313,7 @@ function runRootWorkspaceAction(mgr, cfg, input, execution) {
         if (!mgr.autonomyHost.hasDirectHumanTurnAuthority(execution?.agent)) {
           fail('RESUME_REQUIRES_DIRECT_HUMAN', 'Explicit cancellation resume requires an authenticated direct-human turn on a root agent');
         }
-      } else if (execution?.agent?.session?.header?.parentSession) {
+      } else if (isSubagentAgent(execution?.agent)) {
         fail('RESUME_REQUIRES_DIRECT_HUMAN', 'Subagents cannot clear root session cancellation');
       }
       return { workspace: mgr.coordination.resumeControlGeneration(execution?.agent, 'explicit-human-resume', coordOptions) };

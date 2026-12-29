@@ -14,6 +14,7 @@ param(
     [string]$CodexHome = '',
     [string]$ClaudeConfigPath = '',
     [string]$ClaudeHome = '',
+    [string]$PiHome = '',
     [string]$DshRoot = ''
 )
 
@@ -45,11 +46,12 @@ if (-not $ResolvedRuntime) {
 if ($ClaudeConfigPath) { $ClaudeConfigPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ClaudeConfigPath) }
 if ($ClaudeHome) { $ClaudeHome = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ClaudeHome) }
 if ($CodexHome) { $CodexHome = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($CodexHome) }
+if ($PiHome) { $PiHome = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($PiHome) }
 if ($AntigravityPluginsDir) { $AntigravityPluginsDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($AntigravityPluginsDir) }
 
 $NormalizedTargets = @($Targets | ForEach-Object { $_.Split(',') } | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ } | Select-Object -Unique)
 foreach ($name in $NormalizedTargets) {
-    if ($name -notin @('antigravity', 'claude', 'codex', 'dsh', 'all')) { throw "Unsupported target '$name'." }
+    if ($name -notin @('antigravity', 'claude', 'codex', 'pi', 'dsh', 'all')) { throw "Unsupported target '$name'." }
 }
 if ('all' -in $NormalizedTargets) { $NormalizedTargets = @('all') }
 
@@ -369,6 +371,46 @@ function Install-IG5Claude {
     Write-Host "[OK] Claude Code MCP server, subagent & 9 IG5 skills configured at: $ClaudeJsonPath"
 }
 
+function Install-IG5Pi {
+    $plan = $plans['pi']
+    $update = $plan.update
+    New-Item -ItemType Directory -Path $PiAgentDir -Force | Out-Null
+    Set-IG5ConfigText $PiMcpPath $plan.original $update.config
+
+    $ExtDest = Join-Path $PiAgentDir 'extensions'
+    New-Item -ItemType Directory -Path $ExtDest -Force | Out-Null
+    $SrcExt = Join-Path $RepoRoot 'hosts\pi\extensions\ig5.mjs'
+    if (Test-Path -LiteralPath $SrcExt) {
+        Copy-Item -LiteralPath $SrcExt -Destination (Join-Path $ExtDest 'ig5.mjs') -Force
+    }
+    $PiBinding = [ordered]@{
+        bridgeClient   = 'pi'
+        toolset        = $update.toolset
+        approvalPolicy = $update.approvalPolicy
+        repoRoot       = $RepoRoot.Replace('\', '/')
+        runtimeRoot    = ([string]$ResolvedRuntime).Replace('\', '/')
+    } | ConvertTo-Json -Depth 4
+    $PiBindingPath = Join-Path $ExtDest 'ig5_source.json'
+    $oldPiBinding = if (Test-Path -LiteralPath $PiBindingPath) { [IO.File]::ReadAllText($PiBindingPath, [Text.UTF8Encoding]::new($false, $true)) } else { '' }
+    Set-IG5ConfigText $PiBindingPath $oldPiBinding ($PiBinding + "`n")
+
+    $SkillsDest = Join-Path $PiAgentDir 'skills'
+    New-Item -ItemType Directory -Path $SkillsDest -Force | Out-Null
+    Get-ChildItem -LiteralPath (Join-Path $RepoRoot 'skills') -Directory | ForEach-Object {
+        $targetSkill = Join-Path $SkillsDest $_.Name
+        if (Test-Path -LiteralPath $targetSkill) { Remove-Item -LiteralPath $targetSkill -Recurse -Force }
+        Copy-Item -LiteralPath $_.FullName -Destination $targetSkill -Recurse -Force
+    }
+    $ig5CmdSkill = Join-Path $RepoRoot 'hosts\antigravity\skills\ig5'
+    if (Test-Path -LiteralPath $ig5CmdSkill) {
+        $targetCmd = Join-Path $SkillsDest 'ig5'
+        if (Test-Path -LiteralPath $targetCmd) { Remove-Item -LiteralPath $targetCmd -Recurse -Force }
+        Copy-Item -LiteralPath $ig5CmdSkill -Destination $targetCmd -Recurse -Force
+    }
+
+    Write-Host "[OK] Pi Coding Agent extension, MCP config & 9 IG5 skills installed in: $PiAgentDir"
+}
+
 function Install-IG5Dsh {
     $TargetDsh = if (-not [string]::IsNullOrWhiteSpace($DshRoot)) { $DshRoot } elseif (-not [string]::IsNullOrWhiteSpace($env:DSH_HOME)) { $env:DSH_HOME } else { Join-Path $HOME '.dsh' }
     $DshPluginDir = Join-Path $TargetDsh 'plugins\dsh-infinite-gen-5'
@@ -420,7 +462,7 @@ function Install-IG5Dsh {
 # Plan every requested MCP update before installing skills or touching configs.
 # A malformed file in a later host must not cause a partial -Targets all upgrade.
 $plans = @{}
-foreach ($name in @('antigravity', 'claude', 'codex')) {
+foreach ($name in @('antigravity', 'claude', 'codex', 'pi')) {
     if ($name -notin $NormalizedTargets -and 'all' -notin $NormalizedTargets) { continue }
     if ($name -eq 'codex') {
         $CodexDir = if ($CodexHome) { $CodexHome } else { Join-Path $HOME '.codex' }
@@ -435,6 +477,13 @@ foreach ($name in @('antigravity', 'claude', 'codex')) {
         $original = Read-IG5McpConfig $ClaudeJsonPath
         $update = Get-IG5McpUpdate @{ host = $name; config = $original }
         $plans[$name] = @{ original = $original; config = $update.config }
+    } elseif ($name -eq 'pi') {
+        if ('all' -in $NormalizedTargets -and -not $PiHome -and ($AntigravityPluginsDir -or $CodexHome -or $ClaudeConfigPath -or $ClaudeHome)) { continue }
+        $PiAgentDir = if ($PiHome) { $PiHome } else { Join-Path $HOME '.pi\agent' }
+        $PiMcpPath = Join-Path $PiAgentDir 'mcp.json'
+        $original = Read-IG5McpConfig $PiMcpPath
+        $update = Get-IG5McpUpdate @{ host = $name; config = $original }
+        $plans[$name] = @{ original = $original; update = $update }
     } else {
         $PluginsBase = if ($AntigravityPluginsDir) { $AntigravityPluginsDir } else { Join-Path $HOME '.gemini\config\plugins' }
         $Dest = Join-Path $PluginsBase 'ig5-workbench'
@@ -452,15 +501,19 @@ foreach ($t in $NormalizedTargets) {
         'antigravity' { Install-IG5Antigravity }
         'codex'       { Install-IG5Codex }
         'claude'      { Install-IG5Claude }
+        'pi'          { Install-IG5Pi }
         'dsh'         { Install-IG5Dsh }
         'all' {
             Install-IG5Antigravity
             Install-IG5Claude
             Install-IG5Codex
-            if (-not $AntigravityPluginsDir -and -not $CodexHome -and -not $ClaudeConfigPath -and -not $ClaudeHome -or $DshRoot) {
+            if ($PiHome -or (-not $AntigravityPluginsDir -and -not $CodexHome -and -not $ClaudeConfigPath -and -not $ClaudeHome)) {
+                Install-IG5Pi
+            }
+            if (-not $AntigravityPluginsDir -and -not $CodexHome -and -not $ClaudeConfigPath -and -not $ClaudeHome -and -not $PiHome -or $DshRoot) {
                 Install-IG5Dsh
             }
         }
-        default { throw "Unsupported target '$t'. Use antigravity, claude, codex, dsh, or all." }
+        default { throw "Unsupported target '$t'. Use antigravity, claude, codex, pi, dsh, or all." }
     }
 }

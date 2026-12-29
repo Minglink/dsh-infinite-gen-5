@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "ig5-workbench": {
+      "command": "node",
+      "args": [
+        "C:/path/to/dsh-infinite-gen-5/mcp_server.js",
+        "--toolset",
+        "full"
+      ],
+      "env": {
+        "IG5_TOOLSET": "full",
+        "IG5_APPROVAL_POLICY": "auto"
+      }
+    }
+  }
+}

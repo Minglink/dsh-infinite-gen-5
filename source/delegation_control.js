@@ -18,6 +18,20 @@ const same = (a, b) => ['projectId', 'artifactId', 'sha256', 'engine', 'provider
 const key = id => createHash('sha256').update(id).digest('hex');
 const SHA = /^[a-f0-9]{64}$/;
 const EXEC_STATUSES = new Set(['admitted', 'dispatching', 'result-recorded', 'cancelled-before-dispatch', 'effect-unknown']);
+
+// DSH 0.4 classifies Session lineage by `header.origin` / `delegationDepth`.
+// `parentSession` alone is not proof of delegation: rewind/side/forked roots
+// may name their source there while remaining independent user-facing roots.
+// Falls back to `parentSession` only when neither DSH 0.4 field is present
+// (DSH 0.3.x backward compatibility).
+export function isSubagentAgent(agent) {
+  const header = agent?.session?.header;
+  if (!header || typeof header !== 'object') return false;
+  if (header.origin === 'subagent') return true;
+  if (Number.isSafeInteger(header.delegationDepth) && header.delegationDepth > 0) return true;
+  if (header.origin !== undefined || header.delegationDepth !== undefined) return false;
+  return typeof header.parentSession === 'string' && header.parentSession.trim().length > 0;
+}
 const OUTCOMES = new Set(['success', 'failure', 'cancelled', 'inconclusive']);
 const LINK_STATUSES = new Set(['not-applicable', 'receipt-pending', 'linked', 'receipt-save-failed']);
 const MAX_OPS = 256;
@@ -399,7 +413,9 @@ export class DelegationControl {
       if (seen.has(at.id)) lineageFailure('SESSION_LINEAGE_CYCLE', 'Invalid cyclic DSH parent lineage');
       if (ids.length >= 32) lineageFailure('SESSION_LINEAGE_LIMIT', 'Excessive DSH parent lineage');
       seen.add(at.id); ids.push(at.id); this.remember(at);
-      const parent = at.session.header.parentSession;
+      // DSH 0.4: follow lineage only for delegated subagents so rewind/side/forked
+      // roots keep their own IG5 control ledger instead of inheriting a parent's.
+      const parent = isSubagentAgent(at) ? at.session.header.parentSession : undefined;
       if (parent === undefined || parent === null) return ids;
       if (typeof parent !== 'string' || !parent.trim()) lineageFailure('SESSION_IDENTITY_MISMATCH', 'Invalid DSH parent session identity');
       if (seen.has(parent)) lineageFailure('SESSION_LINEAGE_CYCLE', 'Invalid cyclic DSH parent lineage');

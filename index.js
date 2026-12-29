@@ -31,7 +31,7 @@ import { recoverGuestExecution, validateGuestRecoveryArgs } from './source/guest
 import { ig5DashDefinition } from './source/dashboard_projection.js';
 import { installLcmBridge, memorySchema } from './source/lcm_bridge.js';
 import { runKnowledge, knowledgeSchema } from './source/knowledge_catalog.js';
-import { installDelegationControl } from './source/delegation_control.js';
+import { installDelegationControl, isSubagentAgent } from './source/delegation_control.js';
 import { diagAppend } from './source/diag_log.js';
 import { publicEngineError } from './source/engine_error.js';
 import { WorkerManager } from './source/worker_manager.js';
@@ -48,6 +48,7 @@ import { runDesktopFrida, runPeSieveScan } from './source/native_frida_desktop.j
 import { runManagedToolExecution, parseAndStripResearch, RESEARCH_BINDING_SCHEMA } from './source/delegation_execution.js';
 import { installAutonomyHost } from './source/autonomy_host.js';
 import { RootInvestigationStore } from './source/investigation_root.js';
+import { fastHeaderTriage } from './source/fast_header_triage.js';
 
 
 // ── 无限五代（IG5）v1.0.0 ──────────────────────────────────────────────────
@@ -55,7 +56,7 @@ import { RootInvestigationStore } from './source/investigation_root.js';
 // 零提示词注入；指导载体 = 工具描述 + 会话流卡片。
 
 const PLUGIN_ID = 'dsh-infinite-gen-5';
-const PLUGIN_VERSION = '1.7.1';
+const PLUGIN_VERSION = '1.7.2';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const WORKER = path.join(HERE, 'worker', 'ig5_worker.py');
 
@@ -421,8 +422,8 @@ function defineIg5Tools(ctx, mgr, cfg) {
     {
       name: 'ig5_profile',
       description:
-        'IG5 status/toolset(core|full) or standalone op: guest_debug, history, address, capabilities, memory, knowledge, collaboration.',
-      parameters: { type: 'object', properties: { target: { type: 'string' }, guest_debug: { type: 'string' }, toolset: { type: 'string', enum: ['core', 'full'] }, history: { type: 'object', properties: { action: { type: 'string', enum: ['stats', 'archive', 'restore'] }, ids: { type: 'array', minItems: 1, maxItems: 1000, items: { type: 'string' } } }, required: ['action'], additionalProperties: false } }, additionalProperties: false },
+        'IG5 status/toolset(core|static|dynamic|crypto|unpack|full) or standalone op: guest_debug, history, address, capabilities, memory, knowledge, collaboration.',
+      parameters: { type: 'object', properties: { target: { type: 'string' }, guest_debug: { type: 'string' }, toolset: { type: 'string', enum: ['core', 'static', 'dynamic', 'crypto', 'unpack', 'full'] }, history: { type: 'object', properties: { action: { type: 'string', enum: ['stats', 'archive', 'restore'] }, ids: { type: 'array', minItems: 1, maxItems: 1000, items: { type: 'string' } } }, required: ['action'], additionalProperties: false } }, additionalProperties: false },
       output: { schema: { type: 'object', additionalProperties: true }, render: textRender },
       async execute(args = {}, execution) {
         if (args.knowledge !== undefined) {
@@ -447,7 +448,7 @@ function defineIg5Tools(ctx, mgr, cfg) {
           const isUiAction = execution?.agent?.isWorkbenchUi === true;
           const isDirectHuman = isUiAction || (mgr.autonomyHost
             ? mgr.autonomyHost.hasDirectHumanTurnAuthority(execution?.agent)
-            : !execution?.agent?.session?.header?.parentSession);
+            : !isSubagentAgent(execution?.agent));
           const coordOptions = { allowLocalFallback: execution?.agent?.session === undefined, directHuman: isDirectHuman };
           if (args.collaboration?.action === 'resume') {
             if (args.collaboration.max_calls !== undefined) throw Object.assign(new Error('resume does not accept max_calls'), { code: 'INVALID_ARGUMENT' });
@@ -636,6 +637,8 @@ function defineIg5Tools(ctx, mgr, cfg) {
           };
         };
 
+        const fastTriage = typeof fastHeaderTriage === 'function' ? fastHeaderTriage(target) : null;
+
         // DSH 0.3 accepts owned jobs only for a live registered Agent and
         // requires a job controller scoped to that Agent. The browser workbench
         // route has no model turn: track its analysis locally in mgr instead of
@@ -648,6 +651,7 @@ function defineIg5Tools(ctx, mgr, cfg) {
             kind: 'background',
             jobId,
             target,
+            ...(fastTriage ? { fastTriage } : {}),
             hint: '分析在后台运行：右栏 IG5 工作台实时显示进度。',
           };
         }
@@ -665,6 +669,7 @@ function defineIg5Tools(ctx, mgr, cfg) {
           kind: 'background',
           jobId,
           target,
+          ...(fastTriage ? { fastTriage } : {}),
           hint: '分析在后台运行：右栏 IG5 工作台实时显示进度；用 job_output 取结果，job_kill 取消。',
         };
       },
@@ -775,6 +780,8 @@ function defineIg5Tools(ctx, mgr, cfg) {
           page_max_bytes: { type: 'integer', minimum: 4000, maximum: 64000 },
           dossier_max_bytes: { type: 'number' },
           dossier_max_rows: { type: 'number' },
+          max_lines: { type: 'integer', minimum: 10, maximum: 2000 },
+          focus_line: { type: 'integer', minimum: 1 },
           refresh: { type: 'boolean' },
           task_id: { type: 'string' },
         },
@@ -824,6 +831,24 @@ function defineIg5Tools(ctx, mgr, cfg) {
           ...(result.addresses ? { addresses: result.addresses } : {}),
           ...(result.irSync ? { irSync: result.irSync } : {}),
         };
+        if (Number.isSafeInteger(args?.max_lines) && args.max_lines >= 10) {
+          const allLines = code.split(/\r?\n/);
+          const totalLines = allLines.length;
+          if (totalLines > args.max_lines) {
+            const center = Number.isSafeInteger(args?.focus_line) ? Math.max(1, Math.min(totalLines, args.focus_line)) : 1;
+            const startLine = Number.isSafeInteger(args?.focus_line)
+              ? Math.max(1, Math.min(totalLines - args.max_lines + 1, center - Math.floor(args.max_lines / 2)))
+              : 1;
+            const endLine = Math.min(totalLines, startLine + args.max_lines - 1);
+            return {
+              ...base,
+              code: allLines.slice(startLine - 1, endLine).join('\n'),
+              truncated: true,
+              totalLines,
+              window: { startLine, endLine },
+            };
+          }
+        }
         if (code.length > 12_000) {
           const file = spill(session, result.ea, code);
           return {

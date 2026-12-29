@@ -10,6 +10,8 @@ export const SUPPORTED_DELIVERABLE_KINDS = new Set([
   'dll-host-transform',
   'process-chain-transform',
   'apk-jni-chain',
+  'patch-artifact',
+  'structural-report',
 ]);
 export const SUPPORTED_OBSERVATIONS = new Set([
   'static-locate',
@@ -22,6 +24,7 @@ export const SUPPORTED_OBSERVATIONS = new Set([
   'multi-process-lineage',
   'apk-jni-static-emulation',
   'dynamic-device-hook',
+  'patch-verified',
 ]);
 
 const ALLOWED_OUTPUT_REGISTERS = new Set([

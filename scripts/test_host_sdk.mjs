@@ -326,16 +326,17 @@ try {
   declare();
   pass('Actual installed SlotCore accepts all four IG5 client registrations and clean disposal; native frontend symbols verified separately');
   if (declaredPeers.length) pass('Actual installed app-boot evaluator accepts the declared >=0.3.0-rc.2 <0.5.0-0 host range and excludes 0.2.x, 0.3.0-rc.1, and 0.5+');
+  const mount = (mod, cfg) => (typeof context.use === 'function' ? context.use(mod, cfg) : context.plugin(mod, cfg));
   const plugin = await import(pathToFileURL(path.join(pluginRoot, 'index.js')).href);
   context = new Context();
   context.on('tools/pre-execute', (execution, next) => { preCalls.push(execution.name); return next(); }, { global: true });
-  if (SessionDataService) await context.plugin(SessionDataService);
-  await context.plugin(Projections);
-  await context.plugin(SystemPrompt, {}); await context.plugin(Tools);
-  if (NativeToolExecutor) await context.plugin(NativeToolExecutor);
-  if (NativeToolRegistryPlugin) await context.plugin(NativeToolRegistryPlugin);
-  await context.plugin(Skills, {}); await context.plugin(Commands);
-  approvalOwner = context.plugin(class TestApproval extends Service {
+  if (SessionDataService) await mount(SessionDataService);
+  await mount(Projections);
+  await mount(SystemPrompt, {}); await mount(Tools);
+  if (NativeToolExecutor) await mount(NativeToolExecutor);
+  if (NativeToolRegistryPlugin) await mount(NativeToolRegistryPlugin);
+  await mount(Skills, {}); await mount(Commands);
+  approvalOwner = mount(class TestApproval extends Service {
     constructor(ctx) { super(ctx, 'approval'); }
     async request(value) {
       assert(value.agent?.ctx && value.signal instanceof AbortSignal && typeof value.callId === 'string');

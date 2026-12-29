@@ -23,7 +23,7 @@
       "name": "analysis",
       "trust": "standard",
       "desc": "分析、验证、去混淆与 VM 恢复（以纯计算为主）",
-      "pattern": "^source/(analysis|apk|firmware|crypto|protocol|bitvector|cff|flow|vm|verif|evidence|failure|obligation|observed|candidate|method|experiment|planning|function|implementation|diag|dashboard|path_discovery|verifiers|evidence_adapters|api_trace|traffic_correlate)"
+      "pattern": "^source/(analysis|apk|firmware|crypto|protocol|bitvector|cff|flow|vm|verif|evidence|failure|obligation|observed|candidate|method|experiment|planning|function|implementation|diag|dashboard|path_discovery|verifiers|evidence_adapters|api_trace|traffic_correlate|fast_header_triage)"
     },
     {
       "name": "research",

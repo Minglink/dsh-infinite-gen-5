@@ -1,8 +1,8 @@
 {
   "name": "ig5-workbench",
   "displayName": "无限五代 IG5 · 逆向工程工作台",
-  "version": "1.7.1",
-  "description": "无限五代 IG5 v1.7.1 · 全自动多引擎逆向工程工作台（适配 Antigravity 2.43.1 · Sidecar 10 标签 Pro RE IDE + SEP-1865 MCP App）：集成 Ghidra 静态分析、内置 xdec (ARM64/Mach-O)、x64dbg/Frida 无头动调、Unicorn OS 沙箱与自动脱壳、4-in-1 能力分诊、Go/.NET/pyc/APK/固件解析、SiMBA+Triton 去混淆、9 大技能与 ig5-reverser 专用子代理。",
+  "version": "1.7.2",
+  "description": "无限五代 IG5 v1.7.2 · 全自动多引擎逆向工程工作台（适配 Antigravity 2.43.1 · Sidecar 10 标签 Pro RE IDE + SEP-1865 MCP App）：集成 Ghidra 静态分析、内置 xdec (ARM64/Mach-O)、x64dbg/Frida 无头动调、Unicorn OS 沙箱与自动脱壳、4-in-1 能力分诊、Go/.NET/pyc/APK/固件解析、SiMBA+Triton 去混淆、9 大技能与 ig5-reverser 专用子代理。",
   "logo": "assets/logo.svg",
   "author": {
     "name": "Minglink",

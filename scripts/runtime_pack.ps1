@@ -402,7 +402,8 @@ function Test-IG5RuntimeVersion {
         ($PluginVersion -ceq '1.6.2' -and $AssetVersion -cin @('1.0.0','1.4.0','1.6.0','1.6.1')) -or
         ($PluginVersion -ceq '1.6.3' -and $AssetVersion -cin @('1.0.0','1.4.0','1.6.0','1.6.1','1.6.2')) -or
         ($PluginVersion -ceq '1.7.0' -and $AssetVersion -cin @('1.0.0','1.4.0','1.6.0','1.6.1','1.6.2','1.6.3')) -or
-        ($PluginVersion -ceq '1.7.1' -and $AssetVersion -cin @('1.0.0','1.4.0','1.6.0','1.6.1','1.6.2','1.6.3','1.7.0'))
+        ($PluginVersion -ceq '1.7.1' -and $AssetVersion -cin @('1.0.0','1.4.0','1.6.0','1.6.1','1.6.2','1.6.3','1.7.0')) -or
+        ($PluginVersion -ceq '1.7.2' -and $AssetVersion -cin @('1.0.0','1.4.0','1.6.0','1.6.1','1.6.2','1.6.3','1.7.0','1.7.1'))
     )
 }
 

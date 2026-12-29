@@ -15,6 +15,32 @@ export const CORE_TOOL_NAMES = Object.freeze([
   'ig5_decompile', 'ig5_close', 'ig5_profile',
 ]);
 
+/** Domain-scoped toolset profiles to cut token overhead by 45-60% on focused RE workflows. */
+export const DOMAIN_TOOLSETS = Object.freeze({
+  core: CORE_TOOL_NAMES,
+  static: Object.freeze([
+    ...CORE_TOOL_NAMES,
+    'ig5_xrefs', 'ig5_calls', 'ig5_bytes', 'ig5_search', 'ig5_listing', 'ig5_scan',
+    'ig5_cfg', 'ig5_slice', 'ig5_fingerprint', 'ig5_stack', 'ig5_switches',
+    'ig5_vtables', 'ig5_ir', 'ig5_microcode', 'ig5_bindiff',
+  ]),
+  dynamic: Object.freeze([
+    ...CORE_TOOL_NAMES,
+    'ig5_dbg', 'ig5_emulate', 'ig5_app_observe', 'ig5_capture', 'ig5_capture_control',
+    'ig5_bytes', 'ig5_cfg', 'ig5_xrefs', 'ig5_sync',
+  ]),
+  crypto: Object.freeze([
+    ...CORE_TOOL_NAMES,
+    'ig5_crypto', 'ig5_protocol', 'ig5_bytes', 'ig5_search', 'ig5_scan',
+    'ig5_xrefs', 'ig5_emulate', 'ig5_capture', 'ig5_capture_control',
+  ]),
+  unpack: Object.freeze([
+    ...CORE_TOOL_NAMES,
+    'ig5_scan', 'ig5_package', 'ig5_emulate', 'ig5_dbg', 'ig5_bytes',
+    'ig5_listing', 'ig5_export_diff', 'ig5_patch_bytes', 'ig5_fingerprint',
+  ]),
+});
+
 function loadSkills() {
   return SKILL_NAMES.map((name) => {
     const directory = path.join(HERE, 'skills', name);
@@ -141,16 +167,25 @@ export function installWorkflow(ctx, { cfg, mgr, definitions, formatError = (err
     }
   }
 
+  function resolveModeTools(mode, excludeCore = false) {
+    const names = mode === 'full'
+      ? [...catalog.keys()]
+      : (DOMAIN_TOOLSETS[mode] || CORE_TOOL_NAMES).filter(n => catalog.has(n));
+    return excludeCore ? names.filter(name => !CORE_TOOL_NAMES.includes(name)) : names;
+  }
+
   function setToolset(mode, subject) {
     if (disposed) throw new Error('IG5 workflow has been disposed');
-    if (mode !== 'core' && mode !== 'full') throw new Error('toolset 必须为 core 或 full');
+    if (mode !== 'full' && !Object.hasOwn(DOMAIN_TOOLSETS, mode)) {
+      throw new Error('toolset 必须为 core | static | dynamic | crypto | unpack | full');
+    }
     if (scoped) {
       const state = scopedState(subject);
       if (!state) throw Object.assign(new Error('Changing IG5 tools requires the current agent context'), { code: 'AGENT_SCOPE_REQUIRED' });
-      changeTools(state.tools, state.service, mode === 'full' ? [...catalog.keys()].filter(name => !CORE_TOOL_NAMES.includes(name)) : []);
+      changeTools(state.tools, state.service, resolveModeTools(mode, true));
       state.mode = mode;
     } else {
-      changeTools(activeTools, ctx.tools, mode === 'core' ? CORE_TOOL_NAMES : catalog.keys());
+      changeTools(activeTools, ctx.tools, resolveModeTools(mode, false));
       toolset = mode;
     }
     return snapshot(subject);

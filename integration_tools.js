@@ -185,12 +185,15 @@ export function defineIntegrationTools(mgr, cfg, render = renderDefault) {
     },
     {
       name: 'ig5_sync',
-      description: 'Preview/apply one-way RVA changeset (rename/comment/patch) between two DBs of the same binary (full-auto).',
+      description: 'Preview/apply one-way RVA changeset between two DBs, or apply_runtime_observations (dynamic->static comments/renames).',
       parameters: { type: 'object', properties: {
-        action: { type: 'string', enum: ['preview', 'apply'] }, target: { type: 'string' },
+        action: { type: 'string', enum: ['preview', 'apply', 'apply_runtime_observations'] }, target: { type: 'string' },
+        engine: { type: 'string', enum: ['reverse', 'ghidra'] },
         source_engine: { type: 'string', enum: ['reverse', 'ghidra'] }, destination_engine: { type: 'string', enum: ['reverse', 'ghidra'] },
         selections: { type: 'array', items: { type: 'object', properties: {
           kind: { type: 'string', enum: ['rename', 'comment', 'patch'] }, rva: { type: 'string' }, size: { type: 'number' } }, required: ['kind', 'rva'], additionalProperties: false } },
+        observations: { type: 'array', minItems: 1, maxItems: 64, items: { type: 'object', properties: {
+          ea: { type: 'string' }, comment: { type: 'string' }, rename: { type: 'string' } }, required: ['ea'], additionalProperties: false } },
         plan_id: { type: 'string' }, plan_digest: { type: 'string' },
       }, required: ['action', 'target'], additionalProperties: false },
       output: { schema: { type: 'object', additionalProperties: true }, render },
@@ -229,7 +232,36 @@ export function defineIntegrationTools(mgr, cfg, render = renderDefault) {
           fs.writeFileSync(filename(plan.id), JSON.stringify({ plan, digest: planDigest }, null, 2), { flag: 'wx' });
           return { action: 'preview', plan_id: plan.id, plan_digest: planDigest, ...plan, _ig5: context.destination, note: 'Review all rows before applying. Names and comments do not imply matching data types.' };
         }
-        if (args.action !== 'apply') throw new Error('action must be preview or apply');
+        if (args.action === 'apply_runtime_observations') {
+          if (!Array.isArray(args.observations) || !args.observations.length || args.observations.length > 64) {
+            throw new Error('Provide between 1 and 64 runtime observations');
+          }
+          const destination = opened(mgr, args.target, args.engine || args.destination_engine || cfg.defaultEngine || 'reverse');
+          return mgr.withSessions([destination], async () => {
+            const applied = [];
+            const errors = [];
+            for (const obs of args.observations) {
+              mgr.checkCancelled?.();
+              const ea = String(obs.ea || '').trim();
+              if (!ea) { errors.push({ obs, error: 'Missing ea' }); continue; }
+              if (typeof obs.comment === 'string' && obs.comment.trim()) {
+                try {
+                  const res = await mgr.rpc(destination, 'comment', { ea, text: obs.comment.trim() });
+                  applied.push({ kind: 'comment', ea, text: obs.comment.trim(), ok: res?.ok !== false });
+                } catch (err) { errors.push({ kind: 'comment', ea, error: err.message }); }
+              }
+              if (typeof obs.rename === 'string' && obs.rename.trim()) {
+                try {
+                  const res = await mgr.rpc(destination, 'rename', { ea, new_name: obs.rename.trim() });
+                  applied.push({ kind: 'rename', ea, new_name: obs.rename.trim(), ok: res?.ok !== false });
+                } catch (err) { errors.push({ kind: 'rename', ea, error: err.message }); }
+              }
+            }
+            const ev = mgr.evidence(destination);
+            return { ok: errors.length === 0, action: 'apply_runtime_observations', applied, errors, destination: ev, _ig5: ev };
+          });
+        }
+        if (args.action !== 'apply') throw new Error('action must be preview, apply, or apply_runtime_observations');
         const file = filename(args.plan_id);
         const record = JSON.parse(fs.readFileSync(file, 'utf8'));
         const { plan } = record;

@@ -71,7 +71,7 @@ try {
     $instructions = @'
 IG5 SELF-CONTAINED PORTABLE PACKAGE
 
-Requires Windows x64 and an installed DeepSeek Harness (>= 0.3.0-rc.2 < 0.5.0-0, tested on 0.4.0-rc.1 & 0.3.0-rc.5).
+Requires Windows x64 and an installed DeepSeek Harness (>= 0.3.0-rc.2 < 0.5.0-0, tested on 0.4.0-rc.2, 0.4.0-rc.1 & 0.3.0-rc.5).
 The plugin contains complete Ghidra/Java/Python and x64dbg/Python runtimes.
 Keep plugin/runtimes intact; no downloads, setup scripts or system PATH changes are required.
 
@@ -82,9 +82,9 @@ Or install from PowerShell:
   & .\plugin\install.ps1
 Then restart DeepSeek Harness and call ig5_doctor.
 
-Compatibility adaptation (2026-12-29): this package targets DSH >= 0.3.0-rc.2 < 0.5.0-0
-(verified against real DSH 0.4.0-rc.1 and 0.3.0-rc.5), plus Antigravity 2.43.1,
-Claude Code 2.1.35x, and OpenAI Codex CLI 0.180.0.
+Compatibility adaptation (2026-12-30): this package targets DSH >= 0.3.0-rc.2 < 0.5.0-0
+(verified against DSH 0.4.0-rc.2, 0.4.0-rc.1, and 0.3.0-rc.5, with 0.4.1 ctx.use() compat),
+plus Antigravity 2.43.1, Claude Code 2.1.35x, OpenAI Codex CLI 0.180.0, and Pi Coding Agent.
 It uses live-Agent ownership for native background jobs, a local job tracker
 for browser-workbench actions (which have no model turn), and the typed
 ConversationFocus/ConversationViewDefinition API for in-session navigation.
@@ -114,7 +114,7 @@ User projects, sessions, downloads and build caches are excluded.
         'echo.',
         'echo ========================================================',
         'echo   Infinite Gen 5 (IG5) - DeepSeek Harness Plugin Setup',
-        'echo   Supported DSH: ^>=0.3.0-rc.2 ^<0.5.0-0 (verified: v0.4.0-rc.1, v0.3.0-rc.5)',
+        'echo   Supported DSH: ^>=0.3.0-rc.2 ^<0.5.0-0 (verified: v0.4.0-rc.2, v0.4.0-rc.1, v0.3.0-rc.5)',
         'echo   Full install takes ~1-3 minutes. Please wait until complete.',
         'echo ========================================================',
         'echo.',

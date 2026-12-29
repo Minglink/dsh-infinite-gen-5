@@ -1,5 +1,6 @@
 import { RootInvestigationStore, renderDeterministicRootBrief } from './investigation_root.js';
 import { assessRootInvestigation } from './investigation_assessment.js';
+import { isSubagentAgent } from './delegation_control.js';
 
 const HOST_NOTICE_SOURCES = new Set([
   'runtime-context',
@@ -17,7 +18,10 @@ function isRootAgent(ctx, agent) {
     const roots = ctx.get?.('agents')?.roots?.();
     if (Array.isArray(roots)) return roots.includes(agent);
   } catch { /* fallback to durable header */ }
-  return !agent.session?.header?.parentSession && agent.owner === undefined;
+  // DSH 0.4 removed AgentRegistry.roots()/agent.owner and classifies delegated
+  // children via header.origin/delegationDepth; rewind/side/forked roots keep
+  // parentSession as their source while remaining independent roots.
+  return !isSubagentAgent(agent) && agent.owner === undefined;
 }
 
 export function classifyUserMessageEvent(ctx, agent, event) {

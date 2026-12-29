@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { DelegationControl } from '../source/delegation_control.js';
+import { DelegationControl, isSubagentAgent } from '../source/delegation_control.js';
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ig5-delegation-test-'));
@@ -73,4 +73,33 @@ test('observed completed output allows exact returned snapshots only; reload and
   rejects(() => c.review(f.parent, id, f.task, { ...f.scope, attachmentId: 'new' }, ['snapshot']), 'STALE_HANDOFF');
   const reloaded = new DelegationControl({ root: f.root, getAgent: id => f.agents.get(id) });
   rejects(() => reloaded.review(f.parent, id, f.task, f.scope, ['snapshot']), 'HANDOFF_RESTARTED');
+});
+
+test('DSH 0.4 SessionHeader origin/delegationDepth isolates rewind/fork roots while tracking delegated subagents', t => {
+  const f = fixture(t), c = f.control;
+  const rewindRoot = { id: 'rewind-root', session: { header: { id: 'rewind-root', origin: 'user', parentSession: 'archived-missing-parent' } } };
+  const forkRoot = { id: 'fork-root', session: { header: { id: 'fork-root', origin: 'fork', delegationDepth: 0, parentSession: f.parent.id } } };
+  const delegated = { id: 'sub-1', session: { header: { id: 'sub-1', origin: 'subagent', delegationDepth: 1, parentSession: f.parent.id } } };
+  const depthChild = { id: 'sub-2', session: { header: { id: 'sub-2', delegationDepth: 2, parentSession: f.parent.id } } };
+  f.agents.set(rewindRoot.id, rewindRoot);
+  f.agents.set(forkRoot.id, forkRoot);
+  f.agents.set(delegated.id, delegated);
+  f.agents.set(depthChild.id, depthChild);
+
+  assert.equal(isSubagentAgent(rewindRoot), false);
+  assert.equal(isSubagentAgent(forkRoot), false);
+  assert.equal(isSubagentAgent(delegated), true);
+  assert.equal(isSubagentAgent(depthChild), true);
+  // DSH 0.3 legacy header fallback (no origin/delegationDepth) still detects child
+  assert.equal(isSubagentAgent(f.child), true);
+  assert.equal(isSubagentAgent(f.parent), false);
+
+  // Rewind root with missing archived parent keeps its own independent budget ledger
+  c.budget(rewindRoot, { action: 'start', max_calls: 2 });
+  c.charge(rewindRoot, 'ig5_status', {});
+  assert.equal(c.budget(rewindRoot, { action: 'status' }).used, 1);
+  // Delegated subagent shares parent budget
+  c.budget(f.parent, { action: 'start', max_calls: 2 });
+  c.charge(delegated, 'ig5_status', {});
+  assert.equal(c.budget(f.parent, { action: 'status' }).used, 1);
 });

@@ -1,4 +1,4 @@
-# DeepSeek Harness & Multi-Host Plugin — 无限五代 / dsh-infinite-gen-5（v1.7.1）
+# DeepSeek Harness & Multi-Host Plugin — 无限五代 / dsh-infinite-gen-5（v1.7.2）
 
 统一 Reverse / Ghidra / 内置 xdec 静态分析、x64dbg 无头调试、Unipacker+Scylla 智能脱壳、HTTP/HTTPS 采集与离线数据分析工作台。完整目录为 44 个工具（含 14 个默认免审批全自动修改/动态执行入口，自动记入审计流水）、默认全自动无限调用额度与八个原生技能。调查恢复按现有会话范围提供静态、无目标执行上下文；workspace 会更新任务存储，recovery 会写报告；工具说明、会话流卡片与技能保留各自职责。
 
@@ -36,7 +36,7 @@ Core 8 为 `doctor/open/status/funcs/strings/decompile/close/profile`（均带 `
 
 ## DSH 版本与输出契约
 
-**当前适配（2026-12-29）**：本包面向 **DeepSeek Harness `>=0.3.0-rc.2 <0.5.0-0`**（已在真实 `0.4.0-rc.1` 与 `0.3.0-rc.5` SDK 双版本通过验证），同时适配 **Antigravity `2.43.1`**、**Claude Code `2.1.35x`** 与 **OpenAI Codex CLI `0.180.0`**。宿主兼容检查以真实 `Runtime.getVersion` 结果为准；详见 [DSH_COMPATIBILITY](docs/DSH_COMPATIBILITY.md) 顶部。
+**当前适配（2026-12-30）**：本包面向 **DeepSeek Harness `>=0.3.0-rc.2 <0.5.0-0`**（已合入 `0.4.0-rc.2` 谱系适配、在真实 `0.4.0-rc.1` / `0.3.0-rc.5` SDK 通过验证并前瞻兼容 `0.4.1-alpha.1` `ctx.use()`），同时全面适配 **Antigravity `2.43.1`**、**Claude Code `2.1.35x`**、**OpenAI Codex CLI `0.180.0`** 与 **Pi Coding Agent**。宿主兼容检查以真实 `Runtime.getVersion` 结果为准；详见 [DSH_COMPATIBILITY](docs/DSH_COMPATIBILITY.md) 顶部。
 
 `source/json_output.js` 在公开工具输出边界生成严格 JSON：省略可选对象字段的 `undefined`，保留 `null`，拒绝非有限数、负零、BigInt、循环引用、数组空位及非普通 JSON 对象；不把这些值通过隐式 stringify 静默改成另一含义。64 位地址保留字符串。扫描常量样本熵在 Python 生产者处规范为正 `0.0`，无观测字节保留 `None`/JSON `null`。`test_host_sdk.mjs` 另通过实际 DSH 工具 registry 验证 status/profile 输出校验。
 

@@ -24,6 +24,8 @@ const STATIC_TOOLS = new Set([
   'ig5_listing', 'ig5_fingerprint', 'ig5_package',
 ]);
 const DYNAMIC_TOOLS = new Set(['ig5_dbg', 'ig5_emulate', 'ig5_capture', 'ig5_api_trace', 'ig5_app_observe']);
+const PATCH_ARTIFACT_TOOLS = new Set(['ig5_patch_bytes', 'ig5_export_diff', 'ig5_package', 'ig5_sync', 'ig5_rename', 'ig5_comment']);
+const NON_ALGORITHMIC_DELIVERABLES = new Set(['patch-artifact', 'structural-report']);
 
 export function verifyDeliverableAgainstArtifacts(deliv, rootTask, mgr) {
   const missing = [];
@@ -83,11 +85,19 @@ export function verifyDeliverableAgainstArtifacts(deliv, rootTask, mgr) {
     missing.push('candidate-explanation-needs-reassessment-after-refutation');
   }
 
-  // Validate executable candidate representation and fixed outputSpec
+  const isNonAlgorithmic = NON_ALGORITHMIC_DELIVERABLES.has(deliv.kind);
+
+  // Validate executable candidate representation and fixed outputSpec for algorithmic deliverables.
+  // Non-algorithmic deliverables (patch-artifact, structural-report) verify static/patch receipts
+  // and narrative explanation instead of demanding an io-transform mathematical holdout rule (Issue #44).
   let outputSpec = null;
   let outputSpecDigest = null;
   let executableRule = null;
-  if (!cand.outputSpec) {
+  if (isNonAlgorithmic) {
+    const summaryText = typeof cand.summary === 'string' ? cand.summary.trim()
+      : (typeof cand.description === 'string' ? cand.description.trim() : '');
+    if (!summaryText) missing.push('missing-candidate-summary');
+  } else if (!cand.outputSpec) {
     missing.push('missing-output-spec');
   } else if (!cand.executableRule) {
     missing.push('missing-executable-candidate-rule');
@@ -137,6 +147,33 @@ export function verifyDeliverableAgainstArtifacts(deliv, rootTask, mgr) {
       }
     }
     if (!staticVerified) missing.push('missing-verified-static-receipt');
+  }
+
+  if (isNonAlgorithmic) {
+    if (reqObs.includes('patch-verified')) {
+      const patchIds = cand.patchReceiptIds?.length
+        ? cand.patchReceiptIds
+        : rootTask.receipts.filter(r => PATCH_ARTIFACT_TOOLS.has(r.tool) && r.outcome === 'success').map(r => r.reportId);
+      let patchVerified = false;
+      for (const id of patchIds) {
+        try {
+          const rec = mgr.analysis.artifacts.get(id);
+          if (rec?.outcome === 'success' && PATCH_ARTIFACT_TOOLS.has(rec.tool)) {
+            patchVerified = true;
+            verifiedReceipts.push({ reportId: id, role: 'patch-verified', tool: rec.tool });
+            break;
+          }
+        } catch { /* ignore invalid receipt */ }
+      }
+      if (!patchVerified) missing.push('missing-verified-patch-receipt');
+    }
+    return {
+      deliverableId: deliv.id,
+      kind: deliv.kind,
+      status: missing.length === 0 ? 'satisfied' : 'partial',
+      missing,
+      verifiedReceipts,
+    };
   }
 
   // io-transform ALWAYS requires verified dynamic runtime observations bound to real scenarios, launch witnesses, & runs

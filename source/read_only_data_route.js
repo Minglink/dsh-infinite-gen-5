@@ -19,7 +19,8 @@ export function installReadOnlyDataRoute(ctx, mgr, cfg, { diagAppend, publicEngi
     'scan', 'struct', 'cfg', 'slice', 'fingerprint', 'disasm', 'stack', 'switches', 'vtables', 'microcode', 'ir', 'ir_sync',
   ]);
   const readCache = new Map();
-  const MAX_READ_CACHE = 192;
+  const inFlight = new Map();
+  const MAX_READ_CACHE = 384;
   ctx.inject(['webServer'], (subCtx) => {
     let ws = null;
     try {
@@ -279,8 +280,11 @@ export function installReadOnlyDataRoute(ctx, mgr, cfg, { diagAppend, publicEngi
                 readCache.set(cacheKey, hit);
                 return hit;
               }
+              if (cacheKey && inFlight.has(cacheKey)) {
+                return inFlight.get(cacheKey);
+              }
               const rpcMethod = type === 'ir_sync' ? 'decompile' : type === 'hexpat' ? 'bytes' : type;
-              return mgr.rpc(session, rpcMethod, params, 60_000).then((rpcData) => {
+              const pending = mgr.rpc(session, rpcMethod, params, 60_000).then((rpcData) => {
                 if (type === 'hexpat' && rpcData && typeof rpcData.hex === 'string') {
                   const preset = url.searchParams.get('preset') || undefined;
                   const pattern = url.searchParams.get('pattern') || '';
@@ -296,7 +300,11 @@ export function installReadOnlyDataRoute(ctx, mgr, cfg, { diagAppend, publicEngi
                   if (readCache.size > MAX_READ_CACHE) readCache.delete(readCache.keys().next().value);
                 }
                 return rpcData;
+              }).finally(() => {
+                if (cacheKey) inFlight.delete(cacheKey);
               });
+              if (cacheKey) inFlight.set(cacheKey, pending);
+              return pending;
             })
             .then((data) => { assertSnapshot(data, true); send(200, { ...snapshot, type, data }); })
             .catch((e) => send(200, { error: publicEngineError(e, cfg), ...(e?.code ? { code: e.code } : {}) }));
