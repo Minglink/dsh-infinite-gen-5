@@ -156,6 +156,7 @@
     "test:cpu": "python -B scripts/test_cpu_emulator.py",
     "test:platform": "node scripts/test_host_platform.mjs",
     "test:macos-pack": "node scripts/test_macos_runtime_pack.mjs && node scripts/test_prepare_macos_runtime.mjs",
+    "test:linux-x64-pack": "node scripts/test_prepare_linux_x64_runtime.mjs",
     "test:macos-native": "node scripts/test_macos_runtime_native.mjs",
     "test:transport": "node scripts/test_worker_transport.mjs",
     "test:worker-budget": "node scripts/test_worker_budget.mjs",
