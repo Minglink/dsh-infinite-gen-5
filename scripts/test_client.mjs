@@ -638,6 +638,12 @@ test('DSH 0.3 client registers ConversationViewDefinition for ig5 focus and badg
   const badgeEntry = slotEntries.find(e => e.opts.id === 'ig5-badge');
   assert.ok(badgeEntry);
   const opened = [];
+  const idleBadgeEl = badgeEntry.comp({ openView: (...args) => opened.push(args), useProjection: () => ({ calls: 0, errors: 0, running: null }) });
+  const bhIdle = harness(idleBadgeEl.type, idleBadgeEl.props);
+  bhIdle.render();
+  assert.equal(nodes(bhIdle.tree, n => n.props.className === 'ig5-badge').length, 0, 'Unused session must hide composer IG5 badge (#49)');
+  bhIdle.unmount();
+
   const badgeEl = badgeEntry.comp({ openView: (...args) => opened.push(args), useProjection: () => ({ calls: 1, errors: 0 }) });
   const bh = harness(badgeEl.type, badgeEl.props);
   bh.render();

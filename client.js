@@ -4571,16 +4571,22 @@
           );
         }
 
-        /* ── 底部输入框徽章 ── */
+        /* ── 底部输入框徽章（仅在当前会话已使用或正在运行 IG5 时显示，避免非逆向会话视觉干扰 · #49） ── */
         function Ig5Badge(props) {
           useStyleOnce();
           var dash = useDash(props);
           var running = dash && dash.running;
+          var calls = dash && Number(dash.calls) > 0 ? Number(dash.calls) : 0;
+          var errors = dash && Number(dash.errors) > 0 ? Number(dash.errors) : 0;
+          var alwaysShow = Boolean(props && props.alwaysShowBadge);
+          if (!alwaysShow && !running && calls === 0 && errors === 0) {
+            return null;
+          }
           var text = "无限五代 " + VERSION + " · 多引擎";
           if (running) {
             text = "IG5 分析中: " + running;
-          } else if (dash && dash.calls > 0) {
-            text = "IG5 ✓ " + dash.calls + (dash.errors ? " · ✗" + dash.errors : "");
+          } else if (calls > 0) {
+            text = "IG5 ✓ " + calls + (errors ? " · ✗" + errors : "");
           }
 
           return el(
