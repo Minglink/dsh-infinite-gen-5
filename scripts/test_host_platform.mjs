@@ -97,7 +97,7 @@ try {
   assert.match(windowsOnLinux.ghidra.reason, /win32-x64.*linux-arm64/);
   pass('missing ARM64 pack is explicit; existing Windows binaries cannot be used as fallback');
 
-  for (const [platform, arch] of [['ios', 'arm64'], ['android', 'arm64'], ['linux', 'x64'], ['darwin', 'x64']]) {
+  for (const [platform, arch] of [['ios', 'arm64'], ['android', 'arm64'], ['darwin', 'x64']]) {
     const host = hostPlatform({ platform, arch, env: {} });
     const value = moved.runtimeConfiguration({}, { host });
     assert.equal(host.supported, false); assert.equal(value.ghidra.available, false);
@@ -105,6 +105,64 @@ try {
     assert.match(value.ghidra.reason, platform === 'ios' ? /No validated iOS/ : platform === 'android' ? /Bionic/ : /No matching/);
   }
   pass('iOS unknown-native-host, Android Bionic and unsupported ISA remain explicitly unavailable');
+
+  const linuxX64 = hostPlatform({ platform: 'linux', arch: 'x64', env: {} });
+  assert.equal(linuxX64.id, 'linux-x64'); assert.equal(linuxX64.supported, true);
+  const packX64 = path.join(relocated, 'runtimes', 'linux-x64', 'ghidra');
+  const x64Root = path.join(relocated, 'runtimes', 'linux-x64');
+  const rawX64 = {
+    schemaVersion: 1, engine: 'ghidra', platform: 'linux-x64',
+    version: '12.1.4', pythonVersion: '3.12', pythonExe: 'python/bin/python3.12',
+    pythonLibrary: 'python/lib/libpython3.12.so.1.0', pythonStdlib: 'python/lib/python3.12',
+    pythonModules: 'python/lib/python3.12/site-packages',
+    jpypeLibrary: 'python/lib/python3.12/site-packages/_jpype.cpython-312-x86_64-linux-gnu.so',
+    javaHome: 'jdk', ghidraHome: 'ghidra',
+  };
+  write(path.join(packX64, 'runtime.json'), JSON.stringify(rawX64));
+  for (const name of [rawX64.pythonExe, rawX64.pythonLibrary, rawX64.jpypeLibrary, 'jdk/bin/java',
+    'jdk/lib/server/libjvm.so',
+    'ghidra/Ghidra/Features/Decompiler/os/linux_x86_64/decompile',
+    'ghidra/Ghidra/Features/Decompiler/os/linux_x86_64/sleigh']) write(path.join(packX64, name), elf(62));
+  for (const name of ['os.py', 'site.py', 'encodings/__init__.py']) write(path.join(packX64, rawX64.pythonStdlib, name));
+  for (const name of ['pyghidra/__init__.py', 'pyghidra/launcher.py', 'jpype/__init__.py', 'packaging/__init__.py', 'org.jpype.jar']) write(path.join(packX64, rawX64.pythonModules, name));
+  for (const name of ['jdk/lib/modules', 'jdk/jmods/java.base.jmod', 'jdk/legal/LICENSE', 'python/LICENSE.txt',
+    'ghidra/LICENSE', 'ghidra/bom.json', 'ghidra/licenses/LICENSE',
+    'ghidra/Ghidra/Framework/Utility/lib/Utility.jar', 'ghidra/Ghidra/Features/Base/lib/Base.jar',
+    'ghidra/Ghidra/Features/PyGhidra/lib/PyGhidra.jar',
+    'ghidra/Ghidra/Processors/x86/data/languages/x86-64.sla']) write(path.join(packX64, name));
+  write(path.join(packX64, 'jdk/release'), 'JAVA_VERSION="25.0.5.1"\nOS_ARCH="x86_64"\nOS_NAME="Linux"\n');
+  write(path.join(packX64, 'ghidra/Ghidra/application.properties'), 'application.version=12.1.4\napplication.java.min=21\n');
+  function inventoryX64() {
+    const files = [];
+    function visit(directory) {
+      for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+        const file = path.join(directory, entry.name);
+        if (entry.isDirectory()) visit(file);
+        else if (file !== path.join(x64Root, 'manifest.json')) {
+          const bytes = fs.readFileSync(file);
+          files.push({ path: path.relative(x64Root, file).replaceAll('\\', '/'), bytes: bytes.length,
+            sha256: createHash('sha256').update(bytes).digest('hex') });
+        }
+      }
+    }
+    visit(x64Root); write(path.join(x64Root, 'manifest.json'), JSON.stringify({ schemaVersion: 1,
+      platform: 'linux-x64', pluginVersion: '1.0.0', engines: ['ghidra'], files }));
+  }
+  inventoryX64();
+  const x64Cfg = moved.runtimeConfiguration({ home: path.join(scratch, 'x64-home') }, { host: linuxX64 });
+  assert.equal(x64Cfg.ghidra.available, true, x64Cfg.ghidra.reason);
+  assert.equal(x64Cfg.ghidra.source, 'bundled');
+  assert.equal(x64Cfg.x64dbg.available, false);
+  assert.equal(x64Cfg.projectRoot, path.join(scratch, 'x64-home', 'projects'),
+    'an explicit visible home keeps its projects directory');
+  assert.equal(moved.runtimeConfiguration({ home: path.join(scratch, '.hidden-home') }, { host: linuxX64 }).projectRoot,
+    path.join(os.homedir(), 'IG5Projects'),
+    'Linux project databases must avoid leading-dot directories rejected by stock Ghidra');
+  write(path.join(packX64, rawX64.pythonExe), elf(183)); inventoryX64();
+  const wrongX64 = moved.runtimeConfiguration({ home: path.join(scratch, 'x64-home') }, { host: linuxX64 });
+  assert.equal(wrongX64.ghidra.available, false);
+  write(path.join(packX64, rawX64.pythonExe), elf(62)); inventoryX64();
+  pass('Linux x86_64 pack is admitted with optional libjli, selects a visible project root and rejects foreign ELF ISA');
 
   const darwin = hostPlatform({ platform: 'darwin', arch: 'arm64', env: {} });
   assert.equal(darwin.id, 'darwin-arm64'); assert.equal(darwin.supported, true);
@@ -118,7 +176,7 @@ try {
   assert.equal(moved.runtimeConfiguration({ projectRoot: path.join(scratch, 'explicit-projects') }, { host: darwin }).projectRoot,
     path.join(scratch, 'explicit-projects'), 'an explicit project root must remain authoritative');
   assert.equal(moved.runtimeConfiguration({}, { host: linux }).projectRoot,
-    path.join(os.homedir(), '.dsh', 'ig5', 'projects'), 'legacy Linux layout is unchanged');
+    path.join(os.homedir(), 'IG5Projects'), 'Linux project roots avoid hidden directories rejected by stock Ghidra');
   assert.equal(missingMacPack.ghidra.available, false);
   assert.match(missingMacPack.ghidra.reason, /Missing matching darwin-arm64 runtime pack/);
   assert.equal(missingMacPack.x64dbg.available, false);
@@ -134,7 +192,7 @@ try {
   const python = path.join(pack, raw.pythonExe);
   write(python, elf(62));
   let value = moved.runtimeConfiguration({}, { host: linux });
-  assert.equal(value.ghidra.available, false); assert.match(value.ghidra.reason, /expected Linux ELF64.*AArch64/);
+  assert.equal(value.ghidra.available, false); assert.match(value.ghidra.reason, /expected Linux ELF64/);
   write(python, elf());
   const header = elf(); header[4] = 1; write(path.join(pack, raw.jpypeLibrary), header);
   value = moved.runtimeConfiguration({}, { host: linux });

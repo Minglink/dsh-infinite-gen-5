@@ -231,6 +231,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install_multihost.
 ### 其他平台说明
 
 - **macOS Apple Silicon** — 实验性 `darwin-arm64` Ghidra 静态车道，需要独立准备运行包；Windows ZIP 不适用，不支持 x64dbg 原生调试。见 [macOS 指南](docs/MACOS_RUNTIME.md)
+- **Linux x86_64** — 实验性 `linux-x64` Ghidra 静态车道，使用 `scripts/prepare_linux_x64_runtime.mjs` 从本机 Ghidra 12.1.4 + Python 3.12（pyghidra/JPype）+ JDK 21+ 组装 `runtimes/linux-x64`；不支持 x64dbg 与 Windows 专属原生内核。见 [Linux x86_64 指南](docs/LINUX_X64_RUNTIME.md)
 - **Android / iOS** — 支持 ARM64 ELF / Mach-O / APK 目标分析，未完成手机端本地宿主运行包
 - **DeepSeek Harness 版本兼容** — 声明范围为 `>=0.3.0-rc.2 <0.5.0-0`（同时写入 `engines.dsh` 与可选 `peerDependencies`），已在真实 `v0.4.0-rc.1` 与 `v0.3.0-rc.5` SDK 双版本通过全量验证，见 [兼容记录](docs/DSH_COMPATIBILITY.md)
 
@@ -328,7 +329,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install_multihost.
 Windows x64 用户从 [v1.7.0 Release](https://github.com/Minglink/dsh-infinite-gen-5/releases/tag/v1.7.0) 下载自包含安装包（约 415 MB），解压后直接**双击 `install.bat`**（DSH 一键安装），或在解压根目录执行 `.\plugin\scripts\install_multihost.ps1 -Targets all` 安装 Antigravity、Claude Code 和 Codex，并同步已有的 DSH 插件。完整步骤见[快速安装](#local-install)。
 
 **IG5 支持哪些平台？**
-Windows x64 完整支持（安装包内置全部运行时）；macOS Apple Silicon 提供实验性 Ghidra 静态车道；目标侧支持 x86/x64/ARM64 等架构的静态分析。详见 [macOS 指南](docs/MACOS_RUNTIME.md) 与 [DSH 兼容记录](docs/DSH_COMPATIBILITY.md)。
+Windows x64 完整支持（安装包内置全部运行时）；macOS Apple Silicon 与 Linux x86_64 提供实验性 Ghidra 静态车道，需要独立准备运行包；目标侧支持 x86/x64/ARM64 等架构的静态分析。详见 [macOS 指南](docs/MACOS_RUNTIME.md)、[Linux x86_64 指南](docs/LINUX_X64_RUNTIME.md) 与 [DSH 兼容记录](docs/DSH_COMPATIBILITY.md)。
 
 **IG5 能做什么、不能做什么？**
 能做：静态分析、可视化 CFG 工作台、原生调试、单函数仿真、流量采集与 TLS 解密、XOR/AES 解密候选、协议分帧与状态建模、CFF/VM 去混淆研究、子代理协作调查。边界：所有执行/修改类操作需宿主审批；不承诺"任意保护一键脱壳"；局部模型不外推为通用恢复。完整口径见 [能力矩阵](docs/CAPABILITIES.md) 与 [已知限制](docs/LIMITATIONS.md)。
@@ -355,7 +356,7 @@ Windows x64 完整支持（安装包内置全部运行时）；macOS Apple Silic
 | 主题 | 文档入口 |
 | :--- | :--- |
 | 能力与边界 | [能力矩阵](docs/CAPABILITIES.md) · [已知限制](docs/LIMITATIONS.md) · [工具面与预算](docs/TOOL_SURFACE.md) |
-| 安装、构建与兼容 | [构建与资产](docs/BUILD.md) · [DSH 兼容](docs/DSH_COMPATIBILITY.md) · [macOS](docs/MACOS_RUNTIME.md) |
+| 安装、构建与兼容 | [构建与资产](docs/BUILD.md) · [DSH 兼容](docs/DSH_COMPATIBILITY.md) · [macOS](docs/MACOS_RUNTIME.md) · [Linux x86_64](docs/LINUX_X64_RUNTIME.md) |
 | 调查与协作 | [调查任务与 dossier](docs/INVESTIGATION_WORKFLOW.md) · [子代理交接与共享预算](docs/SUBAGENT_WORKFLOW.md) · [自主逆向](docs/AGENT_AUTONOMY.md) |
 | 流量、解密与协议 | [独立采集](docs/CAPTURE.md) · [解密与协议工作流](docs/CRYPTO_PROTOCOL.md) · [去混淆与协议状态](docs/DEOBFUSCATION_STATE.md) · [流量样本对应](docs/TRAFFIC_CORRELATION.md) · [API 轨迹](docs/API_TRACE.md) |
 | 调试与隔离环境 | [原生轨迹与离线恢复](docs/TRACE_RECOVERY.md) · [VMCI 客体调试](docs/GUEST_DEBUG.md) · [可选 ScyllaHide](docs/SCYLLAHIDE.md) |

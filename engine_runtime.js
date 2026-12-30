@@ -299,14 +299,14 @@ function peArchitecture(file, expected) {
   } finally { fs.closeSync(descriptor); }
 }
 
-function elfArchitecture(file) {
+function elfArchitecture(file, expected = 183) {
   const descriptor = fs.openSync(file, 'r');
   try {
     const header = Buffer.alloc(64);
     if (fs.readSync(descriptor, header, 0, 64, 0) !== 64 || header.readUInt32BE(0) !== 0x7f454c46
-        || header[4] !== 2 || header[5] !== 1 || header[6] !== 1 || header.readUInt16LE(18) !== 183
+        || header[4] !== 2 || header[5] !== 1 || header[6] !== 1 || header.readUInt16LE(18) !== expected
         || ![2, 3].includes(header.readUInt16LE(16)) || header.readUInt32LE(20) !== 1
-        || header.readUInt16LE(52) !== 64) throw new Error('expected Linux ELF64 little-endian AArch64 executable/shared object');
+        || header.readUInt16LE(52) !== 64) throw new Error('expected Linux ELF64 little-endian executable/shared object for this host architecture');
   } finally { fs.closeSync(descriptor); }
 }
 
@@ -330,7 +330,8 @@ export function readRuntime(root, engine, override, options = {}) {
   const windows = host.id === 'win32-x64';
   const mac = host.id === 'darwin-arm64';
   const validation = windows ? 'structure-and-pe-headers' : mac ? 'structure-and-mach-o-headers' : 'structure-and-elf-headers';
-  const nativeArchitecture = windows ? peArchitecture : mac ? machArchitecture : elfArchitecture;
+  const nativeArchitecture = windows ? peArchitecture : mac ? machArchitecture
+    : (value, bits) => elfArchitecture(value, host.arch === 'x64' ? 62 : 183);
   const pathKey = value => windows ? value.replaceAll('\\', '/').toLowerCase() : value.replaceAll('\\', '/');
   const source = options.source || (override ? 'override' : 'config');
   const location = path.resolve(override || path.join(root, engine, 'runtime.json'));
@@ -429,7 +430,8 @@ export function readRuntime(root, engine, override, options = {}) {
     const stdlib = component(resolved.pythonStdlib, 'Python standard library', 'directory');
     for (const name of ['os.py', 'site.py', 'encodings/__init__.py']) under(stdlib, name, 'Python standard library ' + name);
     component(resolved.pythonModules, 'Python site packages', 'directory');
-    const jpypeName = mac ? '_jpype.cpython-312-darwin.so' : '_jpype.cpython-312-aarch64-linux-gnu.so';
+    const jpypeName = mac ? '_jpype.cpython-312-darwin.so'
+      : host.arch === 'x64' ? '_jpype.cpython-312-x86_64-linux-gnu.so' : '_jpype.cpython-312-aarch64-linux-gnu.so';
     if (path.basename(resolved.jpypeLibrary || '') !== jpypeName
         || !resolved.pythonModules || path.dirname(resolved.jpypeLibrary || '') !== resolved.pythonModules) {
       errors.push(`${mac ? 'macOS' : 'Linux'} JPype library must be ${jpypeName} in Python 3.12 site-packages`);
@@ -448,7 +450,7 @@ export function readRuntime(root, engine, override, options = {}) {
         const major = Number(jdk.match(/^JAVA_VERSION="(\d+)/m)?.[1]);
         const actualVersion = app.match(/^application\.version=(.+)$/m)?.[1].trim();
         if (!minimum || !major || major < minimum
-            || !(windows ? /^OS_ARCH="(?:x86_64|amd64)"/m : /^OS_ARCH="(?:aarch64|arm64)"/m).test(jdk)
+            || !(windows || host.arch === 'x64' ? /^OS_ARCH="(?:x86_64|amd64)"/m : /^OS_ARCH="(?:aarch64|arm64)"/m).test(jdk)
             || mac && !/^OS_NAME="(?:Darwin|Mac OS X)"/m.test(jdk)) throw new Error('JDK architecture/version is incompatible with Ghidra');
         if (raw.version && raw.version !== actualVersion) throw new Error('Ghidra application version does not match its manifest');
       } catch (error) { errors.push('Ghidra/JDK metadata: ' + error.message); }
@@ -456,7 +458,12 @@ export function readRuntime(root, engine, override, options = {}) {
     under(java, windows ? 'bin/java.exe' : 'bin/java', 'JDK java', windows ? 'file' : 'executable', 64);
     under(java, windows ? 'bin/server/jvm.dll' : mac ? 'lib/server/libjvm.dylib' : 'lib/server/libjvm.so', 'JDK JVM', 'file', 64);
     if (windows) for (const name of ['vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll']) under(java, 'bin/' + name, 'JDK C++ runtime ' + name, 'file', 64);
-    if (!windows) { under(java, mac ? 'lib/libjli.dylib' : 'lib/jli/libjli.so', 'JDK launcher library', 'file', 64); under(java, 'lib/modules', 'JDK runtime modules'); }
+    if (!windows) {
+      const jliSuffix = mac ? 'lib/libjli.dylib' : 'lib/jli/libjli.so';
+      // JDK 25 on Linux no longer ships libjli; only require it when the JDK provides it.
+      if (mac || (java && fs.existsSync(path.join(java, jliSuffix)))) under(java, jliSuffix, 'JDK launcher library', 'file', 64);
+      under(java, 'lib/modules', 'JDK runtime modules');
+    }
     if (java && fs.existsSync(path.join(java, 'lib', 'modules'))) under(java, 'lib/modules', 'JDK runtime modules');
     else under(java, 'jmods/java.base.jmod', 'JDK base module');
     under(java, 'legal', 'JDK licenses', 'directory');
@@ -468,9 +475,10 @@ export function readRuntime(root, engine, override, options = {}) {
       ['LICENSE', 'Ghidra license'], ['bom.json', 'Ghidra component inventory'],
     ]) under(ghidra, suffix, label);
     under(ghidra, 'licenses', 'Ghidra third-party licenses', 'directory');
+    const nativeOsDir = windows ? 'win_x86_64' : mac ? 'mac_arm_64' : (host.arch === 'x64' ? 'linux_x86_64' : 'linux_arm_64');
     under(ghidra, windows ? 'Ghidra/Features/Decompiler/os/win_x86_64/decompile.exe'
-      : `Ghidra/Features/Decompiler/os/${mac ? 'mac_arm_64' : 'linux_arm_64'}/decompile`, 'Ghidra native decompiler', windows ? 'file' : 'executable', 64);
-    if (mac) under(ghidra, 'Ghidra/Features/Decompiler/os/mac_arm_64/sleigh', 'Ghidra native sleigh', 'executable', 64);
+      : `Ghidra/Features/Decompiler/os/${nativeOsDir}/decompile`, 'Ghidra native decompiler', windows ? 'file' : 'executable', 64);
+    if (mac || host.id === 'linux-x64') under(ghidra, `Ghidra/Features/Decompiler/os/${nativeOsDir}/sleigh`, 'Ghidra native sleigh', 'executable', 64);
     for (const name of ['pyghidra/__init__.py', 'pyghidra/launcher.py', 'jpype/__init__.py', 'packaging/__init__.py', 'org.jpype.jar']) under(windows ? pythonHome && path.join(pythonHome, 'pylib') : resolved.pythonModules, name, 'Python dependency ' + name);
     if (windows) under(pythonHome, 'pylib/_jpype.cp312-win_amd64.pyd', 'JPype native extension', 'file', 64);
     if (source === 'bundled' && windows) {
@@ -518,11 +526,14 @@ export function runtimeConfiguration(cfg = {}, options = {}) {
     const source = cfg[engine + 'Runtime'] ? 'config' : value ? 'environment' : rootSource;
     return readRuntime(runtimeRoot, engine, value, { source, bundleRoot: runtimeRoot, host });
   };
-  // Stock macOS Ghidra rejects project paths containing a leading-dot segment (e.g. ~/.dsh).
+  // Stock Ghidra rejects project paths containing a leading-dot segment (e.g. ~/.dsh).
   // Keep the default database location outside the hidden IG5 config directory.
   const defaultProjectRoot = host.id === 'darwin-arm64'
     ? path.join(os.homedir(), 'Library', 'Application Support', 'DeepSeek Harness', 'IG5', 'projects')
     : path.join(home, 'projects');
+  const visibleProjectRoot = host.platform === 'linux'
+    && defaultProjectRoot.split(path.sep).some(segment => segment.startsWith('.'))
+    ? path.join(os.homedir(), 'IG5Projects') : defaultProjectRoot;
   const ghidraPack = select('ghidra');
   const x64dbgPack = select('x64dbg');
   const xdecRoot = cfg.xdecRoot || process.env.IG5_XDEC_ROOT || null;
@@ -587,7 +598,7 @@ export function runtimeConfiguration(cfg = {}, options = {}) {
       };
     }
   }
-  return { host, home, runtimeRoot, reverseProvider, projectRoot: path.resolve(cfg.projectRoot || defaultProjectRoot),
+  return { host, home, runtimeRoot, reverseProvider, projectRoot: path.resolve(cfg.projectRoot || visibleProjectRoot),
     ghidra: ghidraPack, x64dbg: x64dbgPack, xdec: xdecPack };
 }
 
