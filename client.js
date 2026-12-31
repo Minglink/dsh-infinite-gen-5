@@ -1693,26 +1693,12 @@
           var themePair = react.useState(function () {
             try { return document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark"; } catch (e) { return "dark"; }
           }), theme = themePair[0], setTheme = themePair[1];
-          var snowPair = react.useState(function () {
-            try { return typeof window.__ig5SnowEnabled === "function" ? window.__ig5SnowEnabled() : true; } catch (e) { return true; }
-          }), snowOn = snowPair[0], setSnowOn = snowPair[1];
-          react.useEffect(function () {
-            function onSnowChanged(ev) { setSnowOn(Boolean(ev && ev.detail)); }
-            try { window.addEventListener("ig5-snow-changed", onSnowChanged); } catch (e) {}
-            return function () { try { window.removeEventListener("ig5-snow-changed", onSnowChanged); } catch (e) {} };
-          }, []);
           var autoPair = react.useState({ running: false, activeStage: null, completed: {}, note: "", trace: [] }), autoState = autoPair[0], setAutoState = autoPair[1];
 
           function toggleTheme() {
             var next = theme === "dark" ? "light" : "dark";
             setTheme(next);
             try { document.documentElement.setAttribute("data-theme", next); } catch (e) {}
-          }
-          function toggleSnow() {
-            try {
-              if (typeof window.__ig5ToggleSnow === "function") setSnowOn(window.__ig5ToggleSnow());
-              else setSnowOn(function (v) { return !v; });
-            } catch (e) { setSnowOn(function (v) { return !v; }); }
           }
 
           function pushLocalTrace(entry) {
@@ -1848,11 +1834,6 @@
                   title: "一键全自动依次执行：静态分诊 → 核心函数发现 → 入口反编译并自动聚焦代码与控制流图",
                   onClick: runAutoPipeline
                 }, autoState.running ? "⚡ 流水线运行中…" : "🚀 一键全自动逆向") : null,
-                el("button", {
-                  className: "ig5-btn",
-                  title: "开启/关闭背景飘雪与冰晶动效",
-                  onClick: toggleSnow
-                }, snowOn ? "❄ 飘雪" : "❄ 已关"),
                 el("button", {
                   className: "ig5-btn",
                   title: "切换暗色/亮色极简主题",
@@ -2312,20 +2293,6 @@
           var dash = props.dash;
           var runningJob = props.runningJob;
           var pingPair = react.useState(""), pingNote = pingPair[0], setPingNote = pingPair[1];
-          var snowTopPair = react.useState(function () {
-            try { return typeof window.__ig5SnowEnabled === "function" ? window.__ig5SnowEnabled() : true; } catch (e) { return true; }
-          }), snowTopOn = snowTopPair[0], setSnowTopOn = snowTopPair[1];
-          react.useEffect(function () {
-            function onSnowChanged(ev) { setSnowTopOn(Boolean(ev && ev.detail)); }
-            try { window.addEventListener("ig5-snow-changed", onSnowChanged); } catch (e) {}
-            return function () { try { window.removeEventListener("ig5-snow-changed", onSnowChanged); } catch (e) {} };
-          }, []);
-          function handleTopSnowToggle() {
-            try {
-              if (typeof window.__ig5ToggleSnow === "function") setSnowTopOn(window.__ig5ToggleSnow());
-              else setSnowTopOn(function (v) { return !v; });
-            } catch (e) { setSnowTopOn(function (v) { return !v; }); }
-          }
 
           return el(
             "div",
@@ -2351,23 +2318,6 @@
               el(
                 "div",
                 { style: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8 } },
-                el(
-                  "button",
-                  {
-                    className: "ig5-btn " + (snowTopOn ? "ig5-btn-primary" : ""),
-                    style: snowTopOn
-                      ? { borderRadius: 999, padding: "4px 12px", borderColor: "rgba(186, 230, 253, 0.45)", background: "rgba(186, 230, 253, 0.16)" }
-                      : { borderRadius: 999, padding: "4px 12px", opacity: 0.78 },
-                    title: "一键开启或关闭背景飘雪与雾凇冰晶动效（自动记忆偏好）",
-                    "aria-pressed": snowTopOn ? "true" : "false",
-                    onClick: handleTopSnowToggle
-                  },
-                  el("span", {
-                    className: "ig5-dot",
-                    style: { background: snowTopOn ? "#bae6fd" : "#64748b", boxShadow: snowTopOn ? "0 0 8px #bae6fd" : "none" }
-                  }),
-                  snowTopOn ? "❄ 飘雪特效：开" : "❄ 飘雪特效：关"
-                ),
                 el(
                   "a",
                   {
